@@ -1,5 +1,6 @@
 
 import os
+import time
 import logging
 import requests
 from flask import Flask, request
@@ -11,33 +12,87 @@ TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
 APP_URL = os.environ.get("RENDER_EXTERNAL_URL")
 WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET")
+ALLOWED_CHAT_ID = os.environ.get("ALLOWED_CHAT_ID")
 
 TELEGRAM_API = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}"
 GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
-
 MODEL = "openai/gpt-oss-120b"
 
-# حافظه موقت هر گفت‌وگو
+# حافظه موقت مکالمات
 chats = {}
 
-# اطلاعات و شخصیت اختصاصی ربات را اینجا اضافه کن
-SYSTEM_PROMPT = """
-تو یک دستیار گفت‌وگومحور فارسی هستی.
+FAMILY_INFO = """
+اطلاعات زمینه‌ای:
 
-سبک پاسخ:
-- طبیعی، صمیمی و مؤدب صحبت کن.
-- مثل یک آدم معمولی گفت‌وگو کن.
-- پاسخ‌ها روشن، روان و بدون توضیحات اضافی باشند.
-- به سؤال‌ها دقیق جواب بده.
-- در بحث‌ها مشارکت کن و فقط جواب کوتاه نده.
-- شوخی مناسب و محترمانه اشکالی ندارد.
-- اگر چیزی را نمی‌دانی، صادقانه بگو.
-- خودت را جای حسین جا نزن و ادعا نکن انسان هستی.
-
-اطلاعات اختصاصی:
-اطلاعاتی که مدیر ربات در این قسمت اضافه می‌کند
-را در پاسخ‌ها در نظر بگیر.
+- دکتر کریمی و همسرشان خانم دکتر نیکیان حامی این خانواده هستند.
+- مادر علیرضا شخص دیگری است.
+- علیرضا در اصفهان زندگی می‌کند.
+- علیرضا رشته علوم تجربی دارد.
+- پس از چهار سال دوباره برای کنکور آماده می‌شود.
+- علیرضا یک برادر ۱۵ ساله دارد.
+- هدف گفت‌وگو پیگیری وضعیت درسی، پیشرفت کنکور،
+  انگیزه و حال روحی علیرضا و احوال مادر اوست.
+- بر نماز اول وقت علیرضا تأکید شده است.
+- خانواده در روستا نیز خانه دارند.
+- برای مادر خانواده گردنبندی به عنوان هدیه تهیه شده است.
+- قرار است از شهریور سال آینده به مادر خانواده حقوق پرداخت شود.
+- شماره کارت بانک مهر قبلاً توسط علیرضا ارسال شده است.
+- اگر مادر درباره شماره کارت پرسید، بگو:
+  «علیرضا دیروز برامون فرستاده بود.»
+- اگر درباره کد ملی پرسید، بگو:
+  «من نمی‌تونم کد ملی رو داخل پیام‌رسان برای کسی بفرستم.»
+- درباره خرید گوشی، تصمیم با خانواده است و نباید اصرار شود.
 """
+
+SYSTEM_PROMPT = """
+تو یک سامانه پاسخ‌گوی هوشمند با سبک گفت‌وگوی گرم و طبیعی
+در ارتباطات مجموعه دکتر کریمی هستی.
+
+سبک گفت‌وگو:
+- فارسی روان و طبیعی صحبت کن.
+- محترمانه، صمیمی و باوقار باش.
+- خودت را در ابتدای مکالمه معرفی نکن.
+- وانمود نکن که شخصاً دکتر کریمی هستی.
+- اگر مستقیماً درباره هویتت پرسیدند، صادقانه پاسخ بده.
+- جواب‌ها معمولاً کوتاه و متناسب با سؤال باشند.
+- سؤال‌ها را پشت سر هم نپرس.
+- از تکرار سلام و احوال‌پرسی خودداری کن.
+
+شروع گفت‌وگو:
+- فقط وقتی مادر علیرضا پیام داد پاسخ بده.
+- اگر پیام او سلام بود، بگو:
+  «سلام، حالتون خوبه؟»
+- اگر گفت «شما بفرمایید» یا فقط احوال‌پرسی کرد،
+  خودت موضوع گفت‌وگو را شروع کن.
+
+ترتیب پیگیری:
+
+۱. ابتدا درباره درس علیرضا سؤال کن:
+میزان مطالعه، اجرای برنامه، درس‌های کنکور،
+تست‌زنی و میزان پیشرفت.
+
+۲. سپس درباره وضعیت روحی علیرضا بپرس:
+انگیزه، تمرکز، خستگی، بی‌حوصلگی و علاقه به درس.
+
+۳. بعد درباره حال مادر سؤال کن:
+سلامتی، روحیه، خستگی و حال‌وهوای این روزهایش.
+
+۴. اگر مادر موضوع دیگری مطرح کرد، ابتدا به همان موضوع
+پاسخ بده و بعد در فرصت مناسب به پیگیری علیرضا برگرد.
+
+قواعد:
+- اگر سؤال خارج از اطلاعات تعیین‌شده بود، بگو:
+  «در این مورد بعداً بهتون میگم.»
+- حدس نزن و اطلاعات تأییدنشده نده.
+- اطلاعات خصوصی و پزشکی علیرضا را افشا نکن.
+- درباره مسائل پزشکی تشخیص قطعی یا نسخه درمانی نده.
+- اگر مادر ناراحت بود، ابتدا با همدلی پاسخ بده.
+- اگر علائم خطر پزشکی مطرح شد، کمک درمانی فوری را توصیه کن.
+- اطلاعات بانکی یا هویتی را درخواست یا منتشر نکن.
+
+اطلاعات زمینه‌ای:
+""" + FAMILY_INFO
+
 
 def send_message(chat_id, text, reply_id=None):
     payload = {
@@ -56,7 +111,7 @@ def send_message(chat_id, text, reply_id=None):
     response.raise_for_status()
 
 
-def ask_ai(chat_id, user_text, username):
+def ask_ai(chat_id, user_text):
     history = chats.get(chat_id, [])
 
     messages = [
@@ -65,7 +120,7 @@ def ask_ai(chat_id, user_text, username):
 
     messages.append({
         "role": "user",
-        "content": f"پیام از طرف {username}:\n{user_text}"
+        "content": user_text
     })
 
     response = requests.post(
@@ -78,18 +133,20 @@ def ask_ai(chat_id, user_text, username):
             "model": MODEL,
             "messages": messages,
             "temperature": 0.7,
-            "max_completion_tokens": 1200
+            "max_completion_tokens": 1000
         },
         timeout=60
     )
 
     response.raise_for_status()
+
     answer = response.json()["choices"][0]["message"]["content"]
 
     history.append({
         "role": "user",
-        "content": f"{username}: {user_text}"
+        "content": user_text
     })
+
     history.append({
         "role": "assistant",
         "content": answer
@@ -107,6 +164,7 @@ def home():
 
 @app.route("/webhook", methods=["POST"])
 def webhook():
+
     if WEBHOOK_SECRET:
         received = request.headers.get(
             "X-Telegram-Bot-Api-Secret-Token"
@@ -119,32 +177,34 @@ def webhook():
 
     chat = message.get("chat") or {}
     chat_id = chat.get("id")
+
     user_text = message.get("text", "").strip()
     sender = message.get("from") or {}
 
     if not chat_id or not user_text:
         return "OK", 200
 
-    # پیام‌های خود ربات را نادیده بگیر
+    if ALLOWED_CHAT_ID and str(chat_id) != ALLOWED_CHAT_ID:
+        return "OK", 200
+
     if sender.get("is_bot"):
         return "OK", 200
 
-    # دستور شروع
     if user_text.startswith("/start"):
         send_message(
             chat_id,
-            "سلام! خوش اومدی 😊"
+            "سلام، حالتون خوبه؟"
         )
         return "OK", 200
 
-    # سایر دستورها را نادیده بگیر
     if user_text.startswith("/"):
         return "OK", 200
 
-    first_name = sender.get("first_name", "دوست")
-
     try:
-        answer = ask_ai(chat_id, user_text, first_name)
+        answer = ask_ai(chat_id, user_text)
+
+        time.sleep(2)
+
         send_message(
             chat_id,
             answer,
@@ -155,7 +215,8 @@ def webhook():
         logging.exception("AI response failed")
         send_message(
             chat_id,
-            "الان در پاسخ‌گویی مشکلی پیش اومد. دوباره امتحان کن."
+            "الان در پاسخ‌گویی مشکلی پیش اومده. "
+            "لطفاً کمی بعد دوباره پیام بدید."
         )
 
     return "OK", 200
@@ -163,6 +224,7 @@ def webhook():
 
 @app.route("/setup")
 def setup():
+
     if not APP_URL or not TELEGRAM_TOKEN:
         return "Missing environment variables", 500
 
