@@ -1,6 +1,7 @@
 
 import os
 import time
+import random
 import logging
 import requests
 from flask import Flask, request
@@ -203,7 +204,7 @@ def webhook():
     try:
         answer = ask_ai(chat_id, user_text)
 
-        time.sleep(2)
+        time.sleep(random.randint(15, 20))
 
         send_message(
             chat_id,
