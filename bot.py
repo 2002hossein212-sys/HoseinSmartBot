@@ -45,7 +45,7 @@ QUESTION_BANK = [
     "وقتی انگیزه‌اش کمتر می‌شه، معمولاً چه کار می‌کنه؟",
     "احساس می‌کنید از حمایت خانواده راضیه و این حمایت بهش می‌رسه؟",
 ]
-BOT_VERSION = "conversation-2026-12-16-v5-natural-18"
+BOT_VERSION = "conversation-2026-12-16-v6-conversation-fixes"
 
 db_lock = threading.Lock()
 chat_locks = {}
@@ -119,6 +119,22 @@ def normalize_text(value):
 
 def special_reply(original_text):
     text = normalize_text(original_text)
+
+    # تشکر و تعارف‌های رایج؛ پاسخ متناسب و بدون تکرار پاسخ قبلی
+    if text in {"دستشون درد نکنه", "دستشون درد نکنه", "دست شما درد نکنه",
+                "دستتون درد نکنه", "دستت درد نکنه", "ممنون ازشون",
+                "ممنون از شما", "خیلی ممنون"}:
+        return "خواهش می‌کنم، محبت دارید."
+
+    # شروع یک سؤال از طرف مخاطب
+    if (("سوال" in text or "سؤال" in text) and
+        any(w in text for w in ["دارم", "آقای دکتر", "خانم دکتر", "یه سوال", "یک سوال"])):
+        return "بفرمایید، گوش می‌کنم."
+
+    if text in {"میفرمودید", "می فرمودید", "بفرمایید ادامه بدید",
+                "ادامه بدید", "داشتید میگفتید", "داشتید می گفتید",
+                "خب میفرمودید", "خب بفرمایید"}:
+        return "__RESUME_LAST_QUESTION__"
 
     if text in ["سوال بپرسید", "سؤال بپرسید", "سوال بپرس", "سؤال بپرس",
                 "شما سوال بپرسید", "شما سؤال بپرسید", "یه سوال بپرس",
@@ -239,6 +255,18 @@ def get_history(chat_id):
         conn.close()
     rows.reverse()
     return [{"role": role, "content": content} for role, content in rows]
+
+def last_assistant_question(chat_id):
+    """آخرین سؤال دستیار را برای ادامه مکالمه پیدا می‌کند."""
+    history = get_history(chat_id)
+    for item in reversed(history):
+        if item.get("role") != "assistant":
+            continue
+        content = (item.get("content") or "").strip()
+        if "؟" in content or "?" in content:
+            return content
+    return None
+
 
 def get_question_state(chat_id):
     with db_lock:
@@ -378,6 +406,23 @@ def process_message(message):
 
     with get_chat_lock(chat_id):
         normalized = normalize_text(user_text)
+
+        # اگر مخاطب گفت «می‌فرمودید»، همان سؤال قبلی را ادامه بده؛
+        # سؤال تازه‌ای از بانک نساز.
+        resume_phrases = {
+            "میفرمودید", "می فرمودید", "بفرمایید ادامه بدید",
+            "ادامه بدید", "داشتید میگفتید", "داشتید می گفتید",
+            "خب میفرمودید", "خب بفرمایید"
+        }
+        if normalized in resume_phrases:
+            previous_question = last_assistant_question(chat_id)
+            if previous_question:
+                save_message(chat_id, "user", user_text)
+                save_message(chat_id, "assistant", previous_question)
+                time.sleep(random.uniform(2, 4))
+                send_message(chat_id, previous_question, message_id)
+                return
+
         invitation = normalized in {
             "بفرمایید", "بفرمایین", "در خدمتم", "بگید", "بفرما",
             "بله بفرمایید", "سوال بپرسید", "سؤال بپرسید",
@@ -386,8 +431,30 @@ def process_message(message):
             "سوال بپرسین", "سؤال بپرسین"
         }
 
-        # فقط با دعوت روشن مخاطب، سؤال بعدی بانک ارسال می‌شود.
-        # «ممنون»، «بله» و جواب‌های کوتاه به‌تنهایی باعث پرش مکانیکی به سؤال بعدی نمی‌شوند.
+        # بعد از احوالپرسی و تشکر اول، ربات خودش سر صحبت را درباره علیرضا باز می‌کند.
+        last_at, question_index = get_question_state(chat_id)
+        history_text = " ".join(
+            item.get("content", "") for item in get_history(chat_id)
+        )
+        is_thanks = normalized in {
+            "ممنون", "خیلی ممنون", "متشکرم", "تشکر", "سپاس",
+            "ممنونم", "مرسی", "ممنون از شما"
+        }
+        greeted_before = any(
+            phrase in normalize_text(history_text)
+            for phrase in ["سلام", "سلام علیکم", "درود"]
+        )
+        if is_thanks and greeted_before and question_index == 0:
+            question = next_bank_question(chat_id)
+            if question:
+                response_text = "خواهش می‌کنم. " + question
+                save_message(chat_id, "user", user_text)
+                save_message(chat_id, "assistant", response_text)
+                time.sleep(random.uniform(2, 4))
+                send_message(chat_id, response_text, message_id)
+                return
+
+        # با دعوت روشن مخاطب، سؤال بعدی بانک ارسال می‌شود.
         if invitation:
             question = next_bank_question(chat_id)
             if question:
@@ -398,6 +465,9 @@ def process_message(message):
                 return
 
         fixed_answer = special_reply(user_text)
+        if fixed_answer == "__RESUME_LAST_QUESTION__":
+            previous_question = last_assistant_question(chat_id)
+            fixed_answer = previous_question or "بفرمایید، ادامه می‌دم."
         if fixed_answer:
             save_message(chat_id, "user", user_text)
             save_message(chat_id, "assistant", fixed_answer)
