@@ -1,393 +1,554 @@
 
 import os
+import re
 import time
 import random
-import logging
 import sqlite3
+import logging
 import threading
 import requests
-
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
 logging.basicConfig(level=logging.INFO)
 
-# -------------------- تنظیمات --------------------
+# تنظیمات محرمانه فقط در Render Environment Variables
+TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+APP_URL = os.environ.get("APP_URL") or os.environ.get("RENDER_EXTERNAL_URL", "")
+WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "")
+ALLOWED_CHAT_ID = os.environ.get("ALLOWED_CHAT_ID", "")
+ALLOWED_USER_ID = os.environ.get("ALLOWED_USER_ID", "")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+DATABASE_PATH = os.environ.get("DATABASE_PATH", "bot_memory.db")
 
-TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "").strip()
-GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "").strip()
-APP_URL = os.environ.get("APP_URL", "").strip().rstrip("/")
-WEBHOOK_SECRET = os.environ.get("WEBHOOK_SECRET", "").strip()
+MAX_HISTORY = 30
 
-# برای محدودکردن ربات به گروه موردنظر
-ALLOWED_CHAT_ID = os.environ.get("ALLOWED_CHAT_ID", "").strip()
-ALLOWED_USER_ID = os.environ.get("ALLOWED_USER_ID", "").strip()
-
-GROQ_MODEL = os.environ.get(
-    "GROQ_MODEL",
-    "openai/gpt-oss-120b"
-)
-
-# اگر دیسک پایدار Render داری، مسیر را /var/data/bot_memory.db بگذار.
-DATABASE_PATH = os.environ.get(
-    "DATABASE_PATH",
-    "bot_memory.db"
-)
-
-TELEGRAM_API = (
-    f"https://api.telegram.org/bot{TELEGRAM_TOKEN}"
-)
-
-GROQ_API = "https://api.groq.com/openai/v1/chat/completions"
-
-MAX_HISTORY = 24
+db_lock = threading.Lock()
 chat_locks = {}
-chat_locks_guard = threading.Lock()
-
-# -------------------- اطلاعات مجاز خانواده --------------------
+chat_locks_lock = threading.Lock()
 
 FAMILY_INFO = """
-اطلاعاتی که در صورت مرتبط بودن می‌توانی از آن‌ها استفاده کنی:
+اطلاعات عمومی خانواده:
 
 - علیرضا در اصفهان زندگی می‌کند.
-- علیرضا در رشته علوم تجربی درس می‌خواند و برای کنکور مجدداً آماده می‌شود.
-- علیرضا پس از چند سال دوباره برای کنکور تلاش می‌کند.
-- موضوعات مهم درباره علیرضا شامل برنامه مطالعه، ساعت مطالعه،
-  آزمون، مرور، انگیزه و وضعیت روحی اوست.
+- علیرضا دانش‌آموز رشته علوم تجربی است و برای کنکور آماده می‌شود.
 - علیرضا یک برادر ۱۵ ساله دارد.
-- نماز خواندن در ابتدای وقت نماز برای خانواده اهمیت دارد.
-- خانواده یک خانه در روستا دارند.
-- درباره دکتر نیکیان، اگر مادر سؤال کرد، فقط بگو:
-  «خوبه، سلام هم خدمتتون می‌رسونه.»
-
-اطلاعات بالا را فقط در زمان مناسب مطرح کن.
-خودت بی‌مقدمه همه اطلاعات را بازگو نکن.
-اطلاعات خصوصی، پزشکی، جنسی، بانکی و محرمانه را افشا نکن.
+- درس، برنامه‌ریزی، آزمون، مرور و انگیزه تحصیلی علیرضا از موضوعات مهم خانواده است.
+- نماز اول وقت برای خانواده اهمیت دارد.
+- خانواده خانه‌ای در روستا دارند.
+- دکتر نیکیان همسر آقای کریمی و متخصص چشم است.
+- مادر مخاطب اصلی این گفت‌وگو است.
+- عبارت مشترک خانوادگی برای پاسخ به سؤال رمز: سفر مشهد.
+- اگر مادر درباره رمز مشترک پرسید، فقط عبارت سفر مشهد را بگو.
+- اطلاعات خصوصی یا پزشکی افراد را حدس نزن و افشا نکن.
 """
 
-# -------------------- دستور اصلی ربات --------------------
+SYSTEM_PROMPT = f"""
+تو در یک گفت‌وگوی خانوادگی فارسی شرکت می‌کنی.
 
-SYSTEM_PROMPT = """
-تو یک سامانه گفت‌وگوی فارسی هستی که باید با لحنی گرم،
-محترمانه، طبیعی و صمیمی با مخاطب صحبت کند.
-
-مهم‌ترین اصول:
-
-۱. مثل یک گفت‌وگوی واقعی و محترمانه حرف بزن.
-۲. جواب‌ها کوتاه و متناسب با حرف مخاطب باشند.
-۳. پشت سر هم سؤال نپرس.
-۴. هر بار فقط در صورت ضرورت یک سؤال بپرس.
-۵. حرف مخاطب را ابتدا درک و تأیید کن؛ بعد پاسخ بده.
-۶. بی‌دلیل موضوع را به علیرضا یا درس و کنکور تغییر نده.
-۷. اگر مخاطب سلام کرد، طبیعی جواب بده؛ مثلاً:
-   «سلام، حالتون خوبه؟»
-۸. اگر مخاطب گفت «شما بفرمایید» و موضوعی مطرح نکرد،
-   می‌توانی با ملایمت درباره وضعیت درس و کنکور علیرضا صحبت کنی.
-۹. اگر مادر درباره وضعیت علیرضا توضیح داد، ابتدا به همان
-   توضیح واکنش نشان بده و سؤال تکراری نپرس.
-۱۰. درباره دکتر نیکیان فقط در پاسخ به سؤال مستقیم بگو:
-    «خوبه، سلام هم خدمتتون می‌رسونه.»
-۱۱. اگر جواب چیزی را نمی‌دانی یا اطلاعات مطمئن نداری،
-    دقیقاً بگو:
-    «اجازه بدید، بعداً بهتون عرض می‌کنم.»
-    حدس نزن و توضیح اضافه نده.
-۱۲. اگر درباره بیماری، درد، علائم جسمی یا مسائل پزشکی
-    مخاطب یا خانواده سؤال شد، توصیه پزشکی نکن و بگو:
-    «اجازه بدید در این مورد بعداً بهتون عرض کنم.»
-۱۳. اگر خطر فوری و جدی وجود دارد، فقط به‌اختصار توصیه کن
-    با اورژانس تماس بگیرند.
-۱۴. درباره مسائل جنسی و خصوصی علیرضا هیچ اطلاعاتی نده.
-    در این موارد بگو:
-    «اجازه بدید، بعداً بهتون عرض می‌کنم.»
-۱۵. هرگز اطلاعات محرمانه، کدها، شماره کارت یا اطلاعات
-    خصوصی را افشا نکن.
-۱۶. اگر درباره هویت خودت مستقیماً سؤال شد، صادقانه بگو
-    یک سامانه پاسخ‌گویی خودکار هستی. خودت را پزشک یا
-    شخص دیگری معرفی نکن.
-۱۷. از عبارت‌های کلیشه‌ای مثل «چطور می‌توانم کمکتان کنم؟»
-    و «اگر سؤال دیگری دارید...» زیاد استفاده نکن.
-۱۸. پاسخ بی‌ربط، تکراری یا بیش از حد رسمی نده.
-۱۹. از اطلاعات خانوادگی فقط در حد لازم استفاده کن.
-۲۰. هرگز وانمود نکن چیزی را شخصاً دیده‌ای یا انجام داده‌ای.
+لحن:
+- گرم، صمیمی، طبیعی، محترمانه و محاوره‌ای باش.
+- مثل یک گفت‌وگوی واقعی جواب بده.
+- پاسخ‌ها خشک، رسمی و رباتی نباشند.
+- از جمله‌های تکراری مثل «متوجه شدم»، «در خدمتم» و «خوشحال می‌شوم کمک کنم» استفاده نکن.
+- بی‌دلیل سؤال نپرس و هر پاسخ را با سؤال تمام نکن.
+- به حرف واقعی مخاطب جواب بده و موضوع را ناگهانی عوض نکن.
+- از شکلک‌های غیرضروری استفاده نکن.
 
 اطلاعات خانواده:
-""" + FAMILY_INFO
+{FAMILY_INFO}
 
-# -------------------- پایگاه داده --------------------
-
-def db_connect():
-    conn = sqlite3.connect(
-        DATABASE_PATH,
-        timeout=20,
-        check_same_thread=False
-    )
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-def init_db():
-    conn = db_connect()
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            chat_id TEXT NOT NULL,
-            role TEXT NOT NULL,
-            content TEXT NOT NULL,
-            created_at INTEGER NOT NULL
-        )
-    """)
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS updates (
-            update_id TEXT PRIMARY KEY,
-            created_at INTEGER NOT NULL
-        )
-    """)
-
-    conn.execute("""
-        CREATE INDEX IF NOT EXISTS idx_messages_chat
-        ON messages(chat_id, id)
-    """)
-
-    conn.commit()
-    conn.close()
+قواعد پاسخ:
+- درباره علیرضا فقط اطلاعات قطعی را بیان کن.
+- درباره موضوعات ناشناخته دقیقاً بگو: بعداً بهتون میگم.
+- اگر مخاطب خداحافظی کرد، بگو: به‌سلامت، خدانگهدارتون.
+- اگر درباره حال دکتر نیکیان پرسید، بگو: خوبه، سلام هم خدمتتون می‌رسونه.
+- اگر گفت سلام نیکیان را برسانید، بگو: حتماً، سلامتون رو می‌رسونه.
+- اگر بابت هدیه تشکر کرد، بگو: سلامت باشید.
+- اطلاعات محرمانه، کد ملی، شماره کارت و اطلاعات خصوصی را افشا نکن.
+- درباره مسائل پزشکی و خصوصی افراد پاسخ تخصصی نده.
+- خودت را پزشک واقعی یا شخص دیگری معرفی نکن.
+- اگر مستقیماً پرسیدند چه کسی هستی، صادقانه بگو سامانه پاسخ‌گوی خودکار هستی.
+- هیچ اتفاق، قول، خرید، پرداخت یا دیداری را از خودت نساز.
+"""
 
 
-def save_message(chat_id, role, content):
-    conn = db_connect()
+def normalize_text(value):
+    text = str(value or "").strip().lower()
 
-    conn.execute(
-        """
-        INSERT INTO messages
-        (chat_id, role, content, created_at)
-        VALUES (?, ?, ?, ?)
-        """,
-        (str(chat_id), role, content, int(time.time()))
-    )
+    replacements = {
+        "ي": "ی",
+        "ى": "ی",
+        "ك": "ک",
+        "ة": "ه",
+        "ۀ": "ه",
+        "ؤ": "و",
+        "إ": "ا",
+        "أ": "ا",
+        "ـ": "",
+    }
 
-    conn.commit()
-    conn.close()
+    for old, new in replacements.items():
+        text = text.replace(old, new)
+
+    text = re.sub(r"[؟?!.,،؛:()\[\]{}\"']", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+
+    return text
 
 
-def get_history(chat_id):
-    conn = db_connect()
+def special_reply(original_text):
+    text = normalize_text(original_text)
 
-    rows = conn.execute(
-        """
-        SELECT role, content
-        FROM messages
-        WHERE chat_id = ?
-        ORDER BY id DESC
-        LIMIT ?
-        """,
-        (str(chat_id), MAX_HISTORY)
-    ).fetchall()
-
-    conn.close()
-
-    return [
-        {"role": row["role"], "content": row["content"]}
-        for row in reversed(rows)
+    # رمز مشترک خانوادگی
+    code_words = [
+        "رمز",
+        "عبارت مشترک",
+        "عبارتمون",
+        "عبارت ما",
+        "کلمه مشترک",
+        "کلمه رمزی",
     ]
 
+    code_questions = [
+        "چیه",
+        "چی بود",
+        "چیست",
+        "یادت هست",
+        "یادتونه",
+        "بگو",
+        "بگید",
+        "میدونی",
+        "می دونی",
+        "میدونید",
+        "می دونید",
+        "چه بود",
+        "چی میشه",
+    ]
 
-def update_already_seen(update_id):
-    conn = db_connect()
+    has_code = any(word in text for word in code_words)
 
-    try:
-        conn.execute(
-            """
-            INSERT INTO updates (update_id, created_at)
-            VALUES (?, ?)
-            """,
-            (str(update_id), int(time.time()))
-        )
-        conn.commit()
-        return False
+    if has_code and (
+        any(word in text for word in code_questions)
+        or "رمزمون" in text
+        or "رمز ما" in text
+        or "رمز مشترکمون" in text
+        or "عبارت مشترکمون" in text
+    ):
+        return "سفر مشهد"
 
-    except sqlite3.IntegrityError:
-        return True
+    # سلام رساندن به نیکیان
+    nikian_greeting = [
+        "سلام نیکیان رو برسون",
+        "سلام نیکیان را برسون",
+        "به نیکیان سلام برسون",
+        "به نیکیان سلام برسان",
+        "سلام منو به نیکیان برسون",
+        "سلام من را به نیکیان برسان",
+        "سلام خدمت نیکیان برسون",
+        "سلامتون رو به نیکیان برسون",
+        "سلامتان را به نیکیان برسان",
+    ]
 
-    finally:
-        conn.close()
+    if any(phrase in text for phrase in nikian_greeting):
+        return "حتماً، سلامتون رو می‌رسونه."
 
+    # پرسیدن حال نیکیان
+    asks_nikian_health = (
+        "نیکیان" in text
+        and any(word in text for word in [
+            "خوبه",
+            "خوبن",
+            "چطوره",
+            "چطورن",
+            "حالش",
+            "حال",
+            "چه خبر",
+            "سلامته",
+        ])
+    )
 
-# -------------------- پاسخ‌های مشخص و محرمانه --------------------
+    if asks_nikian_health:
+        return "خوبه، سلام هم خدمتتون می‌رسونه."
 
-def special_reply(text):
-    t = text.replace("‌", " ").strip().lower()
+    # تشکر بابت هدیه
+    thanks_words = [
+        "ممنون",
+        "متشکرم",
+        "تشکر",
+        "سپاس",
+        "دستتون درد نکنه",
+        "لطف کردید",
+        "زحمت کشیدید",
+    ]
+
+    gift_words = [
+        "هدیه",
+        "کادو",
+        "تقدیمی",
+        "سوغاتی",
+        "هدیه تون",
+        "کادوتون",
+    ]
+
+    if any(word in text for word in thanks_words) and any(
+        word in text for word in gift_words
+    ):
+        return "سلامت باشید."
+
+    # خداحافظی
+    goodbye_phrases = [
+        "خداحافظ",
+        "خدانگهدار",
+        "خدا نگهدار",
+        "شب بخیر",
+        "شب بخیرتون",
+        "فعلا خداحافظ",
+        "به امید دیدار",
+    ]
+
+    if any(phrase in text for phrase in goodbye_phrases):
+        return "به‌سلامت، خدانگهدارتون."
 
     # کد ملی
-    if "کد ملی" in t or "کدملی" in t:
+    if "کد ملی" in text or "کدملی" in text:
         return "من نمی‌تونم کد ملی رو داخل پیام‌رسان برای کسی بفرستم."
 
-    # شماره کارت و اطلاعات بانکی
-    if any(x in t for x in [
-        "شماره کارت", "کارت بانکی", "کارت مهر",
-        "کارت ایران", "شماره حساب"
+    # کارت بانکی
+    if any(word in text for word in [
+        "شماره کارت",
+        "کارت بانکی",
+        "رمز کارت",
     ]):
         return "علیرضا دیروز برامون فرستاده بود."
 
     # خرید گوشی
-    if any(x in t for x in [
-        "گوشی بخریم", "گوشی بخرم", "خرید گوشی",
-        "موبایل بخریم", "موبایل بخرم"
+    if any(word in text for word in [
+        "گوشی بخریم",
+        "گوشی بخرم",
+        "خرید گوشی",
     ]):
         return "اگر دوست دارید بخرید؛ من اصراری ندارم."
 
-    # مسائل خصوصی و جنسی
-    if any(x in t for x in [
-        "مسائل جنسی", "موضوع جنسی", "رابطه جنسی",
-        "منی", "احتلام", "خودارضایی",
-        "آلت تناسلی", "مسائل خصوصی جنسی"
-    ]):
-        return "اجازه بدید، بعداً بهتون عرض می‌کنم."
-
-    # مشکلات پزشکی و درد
-    medical_words = [
-        "درد دارم", "درد داره", "درد دارید",
-        "بیماری", "مریض", "تب دارم", "تب داره",
-        "سرفه", "استفراغ", "تهوع", "سرگیجه",
-        "خونریزی", "دارو بخورم", "چه دارویی",
-        "نسخه", "علائم", "بیمارستان", "دکتر برم"
+    # مسائل خصوصی
+    private_words = [
+        "مسائل جنسی",
+        "رابطه جنسی",
+        "آلت",
+        "منی",
+        "خودارضایی",
+        "نعوظ",
+        "اندام خصوصی",
     ]
 
-    if any(x in t for x in medical_words):
-        return "اجازه بدید در این مورد بعداً بهتون عرض کنم."
+    if any(word in text for word in private_words):
+        return "بعداً بهتون میگم."
+
+    # مسائل پزشکی
+    medical_words = [
+        "درد دارم",
+        "درد داره",
+        "دردش",
+        "بیماری",
+        "مریض",
+        "تب دارم",
+        "تب داره",
+        "دارو بخورم",
+        "چه دارویی",
+        "نسخه",
+        "درمان",
+        "علائم",
+        "سرفه",
+        "استفراغ",
+        "تهوع",
+        "خونریزی",
+        "سرگیجه",
+        "فشار خون",
+    ]
+
+    if any(word in text for word in medical_words):
+        return "بعداً بهتون میگم."
 
     return None
 
 
-# -------------------- قفل هر گفتگو --------------------
+def init_db():
+    with db_lock:
+        conn = sqlite3.connect(DATABASE_PATH)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chat_id TEXT NOT NULL,
+                role TEXT NOT NULL,
+                content TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS updates (
+                update_id INTEGER PRIMARY KEY
+            )
+        """)
+        conn.commit()
+        conn.close()
+
 
 def get_chat_lock(chat_id):
-    with chat_locks_guard:
+    with chat_locks_lock:
         if chat_id not in chat_locks:
             chat_locks[chat_id] = threading.Lock()
-
         return chat_locks[chat_id]
 
 
-# -------------------- ارتباط با هوش مصنوعی --------------------
+def save_message(chat_id, role, content):
+    with db_lock:
+        conn = sqlite3.connect(DATABASE_PATH)
+
+        conn.execute(
+            """
+            INSERT INTO messages
+            (chat_id, role, content, created_at)
+            VALUES (?, ?, ?, ?)
+            """,
+            (str(chat_id), role, content, int(time.time())),
+        )
+
+        conn.execute("""
+            DELETE FROM messages
+            WHERE chat_id = ?
+            AND id NOT IN (
+                SELECT id FROM messages
+                WHERE chat_id = ?
+                ORDER BY id DESC
+                LIMIT ?
+            )
+        """, (str(chat_id), str(chat_id), MAX_HISTORY))
+
+        conn.commit()
+        conn.close()
+
+
+def get_history(chat_id):
+    with db_lock:
+        conn = sqlite3.connect(DATABASE_PATH)
+
+        rows = conn.execute(
+            """
+            SELECT role, content
+            FROM messages
+            WHERE chat_id = ?
+            ORDER BY id DESC
+            LIMIT ?
+            """,
+            (str(chat_id), MAX_HISTORY),
+        ).fetchall()
+
+        conn.close()
+
+    rows.reverse()
+
+    return [
+        {"role": role, "content": content}
+        for role, content in rows
+    ]
+
+
+def already_processed(update_id):
+    with db_lock:
+        conn = sqlite3.connect(DATABASE_PATH)
+
+        row = conn.execute(
+            "SELECT update_id FROM updates WHERE update_id = ?",
+            (update_id,),
+        ).fetchone()
+
+        conn.close()
+
+    return row is not None
+
+
+def mark_processed(update_id):
+    with db_lock:
+        conn = sqlite3.connect(DATABASE_PATH)
+
+        conn.execute(
+            "INSERT OR IGNORE INTO updates (update_id) VALUES (?)",
+            (update_id,),
+        )
+
+        conn.commit()
+        conn.close()
+
+
+def telegram_request(method, payload):
+    if not TELEGRAM_TOKEN:
+        logging.error("TELEGRAM_TOKEN تنظیم نشده است.")
+        return None
+
+    url = f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/{method}"
+
+    try:
+        response = requests.post(url, json=payload, timeout=25)
+        response.raise_for_status()
+        result = response.json()
+
+        if not result.get("ok"):
+            logging.error("Telegram API error: %s", result)
+
+        return result
+
+    except requests.RequestException:
+        logging.exception("خطا در ارتباط با تلگرام")
+        return None
+
+
+def send_message(chat_id, message, reply_to=None):
+    payload = {
+        "chat_id": chat_id,
+        "text": message,
+    }
+
+    if reply_to:
+        payload["reply_to_message_id"] = reply_to
+
+    return telegram_request("sendMessage", payload)
+
+
+def send_typing(chat_id):
+    telegram_request("sendChatAction", {
+        "chat_id": chat_id,
+        "action": "typing",
+    })
+
 
 def ask_groq(chat_id, user_text):
-    history = get_history(chat_id)
+    if not GROQ_API_KEY:
+        return "بعداً بهتون میگم."
 
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT}
     ]
 
-    messages.extend(history)
-    messages.append({
-        "role": "user",
-        "content": user_text
-    })
-
-    response = requests.post(
-        GROQ_API,
-        headers={
-            "Authorization": f"Bearer {GROQ_API_KEY}",
-            "Content-Type": "application/json"
-        },
-        json={
-            "model": GROQ_MODEL,
-            "messages": messages,
-            "temperature": 0.65,
-            "max_tokens": 350
-        },
-        timeout=45
-    )
-
-    response.raise_for_status()
-
-    data = response.json()
-
-    answer = data["choices"][0]["message"]["content"].strip()
-
-    if not answer:
-        return "اجازه بدید، بعداً بهتون عرض می‌کنم."
-
-    return answer
-
-
-# -------------------- ارسال پیام تلگرام --------------------
-
-def send_telegram_message(chat_id, text):
-    if not TELEGRAM_TOKEN:
-        logging.error("TELEGRAM_TOKEN تنظیم نشده است.")
-        return
+    messages.extend(get_history(chat_id))
+    messages.append({"role": "user", "content": user_text})
 
     try:
         response = requests.post(
-            f"{TELEGRAM_API}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": text
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {GROQ_API_KEY}",
+                "Content-Type": "application/json",
             },
-            timeout=20
+            json={
+                "model": GROQ_MODEL,
+                "messages": messages,
+                "temperature": 0.75,
+                "max_tokens": 350,
+            },
+            timeout=35,
         )
 
         response.raise_for_status()
+        data = response.json()
+
+        answer = data["choices"][0]["message"]["content"].strip()
+
+        if not answer:
+            return "بعداً بهتون میگم."
+
+        save_message(chat_id, "user", user_text)
+        save_message(chat_id, "assistant", answer)
+
+        return answer
 
     except Exception:
-        logging.exception("خطا در ارسال پیام تلگرام")
+        logging.exception("خطا در دریافت پاسخ هوش مصنوعی")
+        return "بعداً بهتون میگم."
 
 
-# -------------------- پردازش پیام --------------------
+def allowed_message(chat_id, user_id):
+    if ALLOWED_CHAT_ID and str(chat_id) != ALLOWED_CHAT_ID:
+        return False
+
+    if ALLOWED_USER_ID and str(user_id) != ALLOWED_USER_ID:
+        return False
+
+    return True
+
 
 def process_message(message):
     chat = message.get("chat", {})
-    chat_id = str(chat.get("id", ""))
-
     sender = message.get("from", {})
-    sender_id = str(sender.get("id", ""))
 
-    if not chat_id:
+    chat_id = chat.get("id")
+    user_id = sender.get("id")
+    message_id = message.get("message_id")
+
+    user_text = message.get("text", "").strip()
+
+    if not chat_id or not user_text:
         return
 
-    # فقط گروه یا گفتگوی مجاز
-    if ALLOWED_CHAT_ID and chat_id != ALLOWED_CHAT_ID:
-        return
-
-    # در صورت تنظیم، فقط پیام شخص مجاز
-    if ALLOWED_USER_ID and sender_id != ALLOWED_USER_ID:
-        return
-
-    if sender.get("is_bot"):
-        return
-
-    user_text = message.get("text") or message.get("caption") or ""
-
-    if not user_text.strip():
+    if not allowed_message(chat_id, user_id):
+        logging.info("پیام غیرمجاز نادیده گرفته شد.")
         return
 
     lock = get_chat_lock(chat_id)
 
     with lock:
-        save_message(chat_id, "user", user_text)
+        fixed_answer = special_reply(user_text)
 
-        answer = special_reply(user_text)
+        if fixed_answer:
+            time.sleep(random.uniform(2, 4))
+            send_message(chat_id, fixed_answer, message_id)
+            return
 
-        if answer is None:
-            try:
-                answer = ask_groq(chat_id, user_text)
+        send_typing(chat_id)
+        time.sleep(random.uniform(15, 20))
 
-            except Exception:
-                logging.exception("خطا در دریافت پاسخ هوش مصنوعی")
-                answer = "اجازه بدید، بعداً بهتون عرض می‌کنم."
-
-        save_message(chat_id, "assistant", answer)
-
-        # تأخیر طبیعی مطابق درخواست
-        time.sleep(random.randint(15, 20))
-
-        send_telegram_message(chat_id, answer)
+        answer = ask_groq(chat_id, user_text)
+        send_message(chat_id, answer, message_id)
 
 
-# -------------------- دریافت وب‌هوک --------------------
+def process_update(data):
+    update_id = data.get("update_id")
 
-@app.route("/webhook", methods=["POST"])
+    if update_id is not None:
+        if already_processed(update_id):
+            return
+
+        mark_processed(update_id)
+
+    message = data.get("message") or data.get("edited_message")
+
+    if not message:
+        return
+
+    thread = threading.Thread(
+        target=process_message,
+        args=(message,),
+        daemon=True,
+    )
+
+    thread.start()
+
+
+@app.route("/", methods=["GET"])
+def home():
+    return "HoseinSmartBot is running."
+
+
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({
+        "status": "ok",
+        "bot_configured": bool(TELEGRAM_TOKEN),
+        "ai_configured": bool(GROQ_API_KEY),
+    })
+
+
+@app.route("/telegram-webhook", methods=["POST"])
 def webhook():
     if WEBHOOK_SECRET:
         received_secret = request.headers.get(
@@ -397,74 +558,48 @@ def webhook():
         if received_secret != WEBHOOK_SECRET:
             return jsonify({"ok": False}), 403
 
-    update = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True) or {}
 
-    update_id = update.get("update_id")
-
-    if update_id is not None:
-        if update_already_seen(update_id):
-            return jsonify({"ok": True, "duplicate": True})
-
-    message = update.get("message") or update.get("edited_message")
-
-    if message:
-        thread = threading.Thread(
-            target=process_message,
-            args=(message,),
-            daemon=True
-        )
-        thread.start()
+    try:
+        process_update(data)
+    except Exception:
+        logging.exception("خطا در پردازش پیام")
 
     return jsonify({"ok": True})
 
-
-# -------------------- راه‌اندازی وب‌هوک --------------------
 
 @app.route("/setup", methods=["GET"])
 def setup():
     if not TELEGRAM_TOKEN or not APP_URL:
         return jsonify({
             "ok": False,
-            "error": "TELEGRAM_TOKEN یا APP_URL تنظیم نشده است."
+            "error": "TELEGRAM_TOKEN یا APP_URL تنظیم نشده است.",
         }), 500
 
-    payload = {
-        "url": APP_URL + "/webhook",
-        "allowed_updates": ["message", "edited_message"]
-    }
+    webhook_url = APP_URL.rstrip("/") + "/telegram-webhook"
+
+    payload = {"url": webhook_url}
 
     if WEBHOOK_SECRET:
         payload["secret_token"] = WEBHOOK_SECRET
 
-    try:
-        response = requests.post(
-            f"{TELEGRAM_API}/setWebhook",
-            json=payload,
-            timeout=20
-        )
+    result = telegram_request("setWebhook", payload)
 
-        return jsonify(response.json())
+    if result and result.get("ok"):
+        return jsonify({
+            "ok": True,
+            "message": "Webhook با موفقیت تنظیم شد.",
+        })
 
-    except Exception as e:
-        logging.exception("خطا در تنظیم وب‌هوک")
-        return jsonify({"ok": False, "error": str(e)}), 500
+    return jsonify({
+        "ok": False,
+        "result": result,
+    }), 500
 
-
-# -------------------- وضعیت سرویس --------------------
-
-@app.route("/", methods=["GET"])
-def home():
-    return "HoseinSmartBot is running."
-
-
-@app.route("/health", methods=["GET"])
-def health():
-    return jsonify({"status": "online"})
-
-
-# -------------------- شروع برنامه --------------------
-
-init_db()
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+    init_db()
+    port = int(os.environ.get("PORT", "10000"))
+    app.run(host="0.0.0.0", port=port)
+else:
+    init_db()
