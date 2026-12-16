@@ -390,6 +390,7 @@ def allowed_message(chat_id, user_id):
         return False
     return True
 
+
 def process_message(message):
     chat = message.get("chat", {})
     sender = message.get("from", {})
@@ -400,100 +401,133 @@ def process_message(message):
 
     if not chat_id or not user_text or sender.get("is_bot"):
         return
+
     if not allowed_message(chat_id, user_id):
         logging.info("پیام غیرمجاز نادیده گرفته شد.")
         return
 
     with get_chat_lock(chat_id):
         normalized = normalize_text(user_text)
+        compact = normalized.replace(" ", "")
 
-        # اگر مخاطب گفت «می‌فرمودید»، همان سؤال قبلی را ادامه بده؛
-        # سؤال تازه‌ای از بانک نساز.
+        # ادامه مکالمه: همان سؤال قبلی تکرار شود.
         resume_phrases = {
-            "میفرمودید", "می فرمودید", "میفرمودین", "می فرمودین",
-            "بفرمایید ادامه بدید", "ادامه بدید", "ادامه بدهید",
-            "داشتید میگفتید", "داشتید می گفتید", "خب میفرمودید", "خب بفرمایید"
+            "میفرمودید", "میفرمودین", "بفرماییدادامهبده",
+            "ادامهبده", "ادامهبدهید", "ادامهبدهید",
+            "داشتیدمیگفتید", "خبمیفرمودید", "خببفرمایید"
         }
-        compact_message = normalized.replace(" ", "")
-        if normalized in resume_phrases or compact_message in {"میفرمودید", "میفرمودین"}:
-            previous_question = last_assistant_question(chat_id)
-            if previous_question:
-                save_message(chat_id, "user", user_text)
-                save_message(chat_id, "assistant", previous_question)
-                time.sleep(random.uniform(2, 4))
-                send_message(chat_id, previous_question, message_id)
-                return
 
+        if compact in resume_phrases:
+            previous_question = last_assistant_question(chat_id)
+            answer = previous_question or (
+                "حتماً، بفرمایید؛ صحبت‌مون رو ادامه بدیم."
+            )
+            save_message(chat_id, "user", user_text)
+            save_message(chat_id, "assistant", answer)
+            time.sleep(random.uniform(2, 4))
+            send_message(chat_id, answer, message_id)
+            return
+
+        # دعوت روشن برای پرسیدن سؤال
         invitation = normalized in {
-            "بفرمایید", "بفرمایین", "در خدمتم", "بگید", "بفرما",
-            "بله بفرمایید", "سوال بپرسید", "سؤال بپرسید",
-            "سوال بپرس", "سؤال بپرس", "شما سوال بپرسید",
-            "شما سؤال بپرسید", "یه سوال بپرس", "یک سوال بپرس",
+            "بفرمایید", "بفرمایین", "در خدمتم", "بگید",
+            "بفرما", "بله بفرمایید", "سوال بپرسید",
+            "سؤال بپرسید", "سوال بپرس", "سؤال بپرس",
+            "شما سوال بپرسید", "شما سؤال بپرسید",
+            "یه سوال بپرس", "یک سوال بپرس",
             "سوال بپرسین", "سؤال بپرسین"
         }
 
-        # بعد از احوالپرسی و تشکر اول، ربات خودش سر صحبت را درباره علیرضا باز می‌کند.
-        last_at, question_index = get_question_state(chat_id)
+        history = get_history(chat_id)
         history_text = " ".join(
-            item.get("content", "") for item in get_history(chat_id)
+            item.get("content", "") for item in history
         )
+        old_history = normalize_text(history_text)
+
         is_thanks = normalized in {
-            "ممنون", "خیلی ممنون", "متشکرم", "تشکر", "سپاس",
-            "ممنونم", "مرسی", "ممنون از شما"
+            "ممنون", "خیلی ممنون", "متشکرم", "تشکر",
+            "سپاس", "ممنونم", "مرسی", "ممنون از شما"
         }
+
         greeted_before = any(
-            phrase in normalize_text(history_text)
+            phrase in old_history
             for phrase in ["سلام", "سلام علیکم", "درود"]
         )
-        if is_thanks and greeted_before and question_index == 0:
-            question = next_bank_question(chat_id)
-            if question:
-                response_text = "خواهش می‌کنم. " + question
+
+        # پس از سلام و اولین تشکر، سؤال اول به شکل طبیعی مطرح شود.
+        if is_thanks and greeted_before:
+            last_at, question_index = get_question_state(chat_id)
+
+            if question_index == 0:
+                question = next_bank_question(chat_id)
+
+                if question == "__WAIT__":
+                    answer = "خواهش می‌کنم، سلامت باشید."
+                elif question:
+                    answer = "خواهش می‌کنم. " + question
+                else:
+                    answer = "خواهش می‌کنم، سلامت باشید."
+
                 save_message(chat_id, "user", user_text)
-                save_message(chat_id, "assistant", response_text)
+                save_message(chat_id, "assistant", answer)
                 time.sleep(random.uniform(2, 4))
-                send_message(chat_id, response_text, message_id)
+                send_message(chat_id, answer, message_id)
                 return
 
-        # با دعوت روشن مخاطب، سؤال بعدی بانک ارسال می‌شود.
+        # با دعوت مخاطب، سؤال بعدی با رعایت فاصله ۹۰ ثانیه
         if invitation:
             question = next_bank_question(chat_id)
-            if question:
-                save_message(chat_id, "user", user_text)
-                save_message(chat_id, "assistant", question)
-                time.sleep(random.uniform(2, 4))
-                send_message(chat_id, question, message_id)
-                return
+
+            if question == "__WAIT__":
+                answer = "حتماً، کمی بعد ادامه می‌دیم."
+            elif question:
+                answer = question
+            else:
+                answer = "بفرمایید، صحبت‌مون رو ادامه بدیم."
+
             save_message(chat_id, "user", user_text)
-            fixed_answer = "فعلاً سؤال دیگه‌ای از فهرستم ندارم؛ اگر شما موضوعی مدنظرتونه بفرمایید."
-            save_message(chat_id, "assistant", fixed_answer)
-            send_message(chat_id, fixed_answer, message_id)
+            save_message(chat_id, "assistant", answer)
+            time.sleep(random.uniform(2, 4))
+            send_message(chat_id, answer, message_id)
             return
 
+        # پاسخ‌های ثابت
         fixed_answer = special_reply(user_text)
+
         if fixed_answer == "__RESUME_LAST_QUESTION__":
-            previous_question = last_assistant_question(chat_id)
-            fixed_answer = previous_question or "حتماً، بفرمایید؛ صحبت‌مون درباره علیرضا بود."
+            fixed_answer = (
+                last_assistant_question(chat_id)
+                or "حتماً، بفرمایید؛ صحبت‌مون رو ادامه بدیم."
+            )
+
         if fixed_answer:
             save_message(chat_id, "user", user_text)
             save_message(chat_id, "assistant", fixed_answer)
+
             if "؟" in fixed_answer or "?" in fixed_answer:
                 with db_lock:
                     conn = db_connect()
-                    conn.execute("""INSERT INTO chat_state (chat_id, last_question_at)
-                        VALUES (?, ?) ON CONFLICT(chat_id) DO UPDATE SET
-                        last_question_at=excluded.last_question_at""",
-                        (str(chat_id), int(time.time())))
+                    conn.execute("""
+                        INSERT INTO chat_state
+                        (chat_id, last_question_at)
+                        VALUES (?, ?)
+                        ON CONFLICT(chat_id) DO UPDATE SET
+                        last_question_at=excluded.last_question_at
+                    """, (str(chat_id), int(time.time())))
                     conn.commit()
                     conn.close()
+
             time.sleep(random.uniform(2, 4))
             send_message(chat_id, fixed_answer, message_id)
             return
 
+        # پاسخ هوش مصنوعی به پیام‌های عادی
         send_typing(chat_id)
-        time.sleep(random.uniform(15, 20))
+        time.sleep(random.uniform(3, 5))
         answer = ask_groq(chat_id, user_text)
         send_message(chat_id, answer, message_id)
+
+
 
 def process_update(data):
     update_id = data.get("update_id")
