@@ -100,7 +100,8 @@ def normalize_text(value):
 
 def special_reply(original_text):
     text = normalize_text(original_text)
-
+    if re.match(r"^(سلام|سلام علیکم|درود)(\s|$)", text):
+        return "سلام، وقتتون بخیر. حالتون چطوره؟"
     # رمز مشترک خانوادگی
     code_words = [
         "رمز",
