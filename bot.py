@@ -45,7 +45,7 @@ QUESTION_BANK = [
     "وقتی انگیزه‌اش کمتر می‌شه، معمولاً چه کار می‌کنه؟",
     "احساس می‌کنید از حمایت خانواده راضیه و این حمایت بهش می‌رسه؟",
 ]
-BOT_VERSION = "conversation-2026-12-16-v6-conversation-fixes"
+BOT_VERSION = "conversation-2026-12-16-v7-reliable-dialogue"
 
 db_lock = threading.Lock()
 chat_locks = {}
@@ -119,87 +119,73 @@ def normalize_text(value):
 
 def special_reply(original_text):
     text = normalize_text(original_text)
+    compact = text.replace(" ", "")
 
-    # تشکر و تعارف‌های رایج؛ پاسخ متناسب و بدون تکرار پاسخ قبلی
-    if text in {"دستشون درد نکنه", "دستشون درد نکنه", "دست شما درد نکنه",
-                "دستتون درد نکنه", "دستت درد نکنه", "ممنون ازشون",
-                "ممنون از شما", "خیلی ممنون"}:
+    # تعارف و تشکر؛ صورت‌های چسبیده و محاوره‌ای هم شناسایی شوند.
+    if ("دردنکنه" in compact or "ممنونازهدیه" in compact or
+        "ممنونازهدیشون" in compact or "ممنونازهدی" in compact):
+        return "خواهش می‌کنم، محبت دارید."
+    if any(x in compact for x in ["ممنونازشون", "ممنونازشما", "خیلیممنون"]):
         return "خواهش می‌کنم، محبت دارید."
 
-    # شروع یک سؤال از طرف مخاطب
-    if (("سوال" in text or "سؤال" in text) and
-        any(w in text for w in ["دارم", "آقای دکتر", "خانم دکتر", "یه سوال", "یک سوال"])):
+    # اعلام داشتن سؤال؛ مستقل از اینکه عبارت «دارم» آمده باشد یا نه.
+    if "سوال" in compact and ("دکتر" in compact or "دارم" in compact or
+                              "بپرسم" in compact or "یهسوال" in compact or
+                              "یکسوال" in compact):
         return "بفرمایید، گوش می‌کنم."
 
-    if text in {"میفرمودید", "می فرمودید", "بفرمایید ادامه بدید",
-                "ادامه بدید", "داشتید میگفتید", "داشتید می گفتید",
-                "خب میفرمودید", "خب بفرمایید"}:
+    if compact in {"میفرمودید", "بفرماییدادامهبده", "ادامهبده", "داشتیدمیگفتید",
+                   "خبمیفرمودید", "خببفرمایید", "میفرمودین", "میفرمودیدادامهبدید"}:
         return "__RESUME_LAST_QUESTION__"
 
-    if text in ["سوال بپرسید", "سؤال بپرسید", "سوال بپرس", "سؤال بپرس",
-                "شما سوال بپرسید", "شما سؤال بپرسید", "یه سوال بپرس",
-                "یک سوال بپرس", "سوال بپرسین", "سؤال بپرسین"]:
-        return None  # پرسش از بانک، با رعایت ترتیب و فاصله زمانی
+    if compact in {"سوالی نیست", "سوالینیست", "فعلاسوالیندارم", "دیگهسوالیندارم"}:
+        return "بسیار خوب، هر وقت خواستید ادامه می‌دیم."
 
-    if re.match(r"^(سلام|سلام علیکم|درود)(\s|$)", text):
+    if compact in {"بفرمایید", "بفرمایین", "درخدمتم", "بگید", "بفرما",
+                   "بلهبفرمایید", "میفرمودید"}:
+        return None
+
+    if re.match(r"^(سلام|سلامعلیکم|درود)$", compact):
         return "سلام، وقتتون بخیر. حالتون چطوره؟"
 
-    code_words = ["رمز", "عبارت مشترک", "عبارتمون", "عبارت ما",
-                  "کلمه مشترک", "کلمه رمزی", "رمزمون", "رمز ما"]
-    code_questions = ["چیه", "چی بود", "چیست", "یادت هست", "یادتونه",
-                      "بگو", "بگید", "میدونی", "می دونی", "میدونید",
-                      "می دونید", "چه بود", "چی میشه"]
-    if any(w in text for w in code_words) and (
-        any(w in text for w in code_questions) or "رمزمون" in text or "رمز ما" in text
+    code_words = ["رمز", "عبارت مشترک", "عبارتمون", "عبارت ما", "کلمه مشترک", "کلمه رمزی"]
+    if any(w.replace(" ", "") in compact for w in code_words) and any(
+        w in compact for w in ["چیه", "چی بود", "چیست", "یادتونه", "بگو", "بگید", "میدونی", "میدونید"]
     ):
         return "سفر مشهد"
 
-    greeting_phrases = [
-        "سلام نیکیان رو برسون", "سلام نیکیان را برسون",
-        "به نیکیان سلام برسون", "به نیکیان سلام برسان",
-        "سلام منو به نیکیان برسون", "سلام من را به نیکیان برسان",
-        "سلام خدمت نیکیان برسون", "سلامتون رو به نیکیان برسون",
-        "سلامتان را به نیکیان برسان",
-    ]
-    if any(p in text for p in greeting_phrases):
+    greeting_phrases = ["سلامنیکیانور برسون", "سلامنیکیانورابر سون", "به نیکیان سلام برسون",
+                        "سلاممنوبه نیکیانبرسون", "سلامتونروبهنیکیانبرسون", "سلامتانرابه نیکیانبرسان"]
+    if any(p.replace(" ", "") in compact for p in greeting_phrases):
         return "حتماً، سلامتون رو می‌رسونه."
 
     if "نیکیان" in text and any(w in text for w in
         ["خوبه", "خوبن", "چطوره", "چطورن", "حالش", "حال", "چه خبر", "سلامته"]):
         return "خوبه، سلام هم خدمتتون می‌رسونه."
 
-    thanks = ["ممنون", "متشکرم", "تشکر", "سپاس", "دستتون درد نکنه",
-              "لطف کردید", "زحمت کشیدید"]
-    gifts = ["هدیه", "کادو", "تقدیمی", "سوغاتی", "هدیه تون", "کادوتون"]
-    if any(w in text for w in thanks) and any(w in text for w in gifts):
-        return "سلامت باشید."
+    if any(w in compact for w in ["هدیه", "هدیشون", "هدیتون", "کادو", "تقدیمی", "سوغاتی"]):
+        if any(w in compact for w in ["ممنون", "متشکرم", "تشکر", "دستشون", "دستتون"]):
+            return "سلامت باشید، قابل شما رو نداشت."
 
-    goodbye = ["خداحافظ", "خدانگهدار", "خدا نگهدار", "شب بخیر",
-               "شب بخیرتون", "فعلا خداحافظ", "به امید دیدار"]
-    if any(p in text for p in goodbye):
+    if any(p in compact for p in ["خداحافظ", "خدانگهدار", "شببخیر", "به امید دیدار".replace(" ", "")]):
         return "به‌سلامت، خدانگهدارتون."
 
-    if "کد ملی" in text or "کدملی" in text:
+    if "کدملی" in compact:
         return "اطلاعات هویتی رو داخل پیام‌رسان ارسال نمی‌کنم."
-    if any(w in text for w in ["شماره کارت", "کارت بانکی", "رمز کارت", "cvv", "cvv2"]):
+    if any(w in compact for w in ["شمارهکارت", "کارتبانکی", "رمزکارت", "cvv", "cvv2"]):
         return "اطلاعات بانکی و رمزها رو از طریق پیام‌رسان ارسال نمی‌کنم."
 
-    private_words = ["مسائل جنسی", "رابطه جنسی", "آلت", "منی",
-                     "خودارضایی", "نعوظ", "اندام خصوصی"]
-    if any(w in text for w in private_words):
+    private_words = ["مسائلجنسی", "رابطهجنسی", "آلت", "منی", "خودارضایی", "نعوظ", "اندامخصوصی"]
+    if any(w in compact for w in private_words):
         return "بعداً بهتون میگم."
 
-    emergency_words = ["بیهوش", "نفس نمی‌کشه", "نفس نمی کشه",
-                       "درد شدید قفسه سینه", "خونریزی شدید",
-                       "تشنج", "اوردوز", "مسمومیت شدید"]
-    if any(w in text for w in emergency_words):
+    emergency_words = ["بیهوش", "نفسمیکشه", "دردشدیدقفسهسینه", "خونریزیشدید", "تشنج", "اوردوز", "مسمومیتشدید"]
+    if any(w in compact for w in emergency_words):
         return "این وضعیت ممکنه اورژانسی باشه؛ همین الان با اورژانس محل تماس بگیرید."
 
-    medical_words = ["درد دارم", "درد داره", "دردش", "بیماری", "مریض",
-                     "تب دارم", "تب داره", "دارو بخورم", "چه دارویی",
-                     "نسخه", "درمان", "علائم", "سرفه", "استفراغ",
-                     "تهوع", "خونریزی", "سرگیجه", "فشار خون"]
-    if any(w in text for w in medical_words):
+    medical_words = ["درددارم", "دردداره", "دردش", "بیماری", "مریض", "تب", "داروبخورم", "چهدارویی",
+                     "نسخه", "درمان", "علائم", "سرفه", "استفراغ", "تهوع", "خونریزی", "سرگیجه", "فشارخون"]
+    if any(w in compact for w in medical_words):
         return "بعداً بهتون میگم."
 
     return None
@@ -257,16 +243,15 @@ def get_history(chat_id):
     return [{"role": role, "content": content} for role, content in rows]
 
 def last_assistant_question(chat_id):
-    """آخرین سؤال دستیار را برای ادامه مکالمه پیدا می‌کند."""
+    """آخرین سؤال فعال دستیار را پیدا می‌کند؛ پیام‌های بعدی را به عقب می‌گردد."""
     history = get_history(chat_id)
     for item in reversed(history):
-        if item.get("role") != "assistant":
-            continue
-        content = (item.get("content") or "").strip()
-        if "؟" in content or "?" in content:
-            return content
+        if item.get("role") == "assistant":
+            content = (item.get("content") or "").strip()
+            if "؟" in content or "?" in content:
+                return content
+            # اگر پاسخ آخر دستیار سؤال نبوده، به سؤال قبلی مکالمه برگرد.
     return None
-
 
 def get_question_state(chat_id):
     with db_lock:
@@ -341,7 +326,7 @@ def send_typing(chat_id):
 def ask_groq(chat_id, user_text):
     if not GROQ_API_KEY:
         logging.error("GROQ_API_KEY تنظیم نشده است.")
-        return "الان امکان پاسخ‌گویی ندارم؛ لطفاً کمی بعد دوباره پیام بدید."
+        return "بعداً بهتون میگم."
 
     last_question_at, _ = get_question_state(chat_id)
     can_ask_question = int(time.time()) - last_question_at >= MIN_QUESTION_INTERVAL
@@ -366,7 +351,7 @@ def ask_groq(chat_id, user_text):
         data = response.json()
         answer = data["choices"][0]["message"]["content"].strip()
         if not answer:
-            return "الان پاسخ آماده نشد؛ لطفاً کمی بعد دوباره پیام بدید."
+            return "بعداً بهتون میگم."
         save_message(chat_id, "user", user_text)
         save_message(chat_id, "assistant", answer)
         if "؟" in answer or "?" in answer:
@@ -381,7 +366,7 @@ def ask_groq(chat_id, user_text):
         return answer
     except Exception:
         logging.exception("خطا در دریافت پاسخ هوش مصنوعی")
-        return "الان امکان پاسخ‌گویی ندارم؛ لطفاً کمی بعد دوباره پیام بدید."
+        return "بعداً بهتون میگم."
 
 def allowed_message(chat_id, user_id):
     if ALLOWED_CHAT_ID and str(chat_id) != ALLOWED_CHAT_ID:
@@ -410,11 +395,12 @@ def process_message(message):
         # اگر مخاطب گفت «می‌فرمودید»، همان سؤال قبلی را ادامه بده؛
         # سؤال تازه‌ای از بانک نساز.
         resume_phrases = {
-            "میفرمودید", "می فرمودید", "بفرمایید ادامه بدید",
-            "ادامه بدید", "داشتید میگفتید", "داشتید می گفتید",
-            "خب میفرمودید", "خب بفرمایید"
+            "میفرمودید", "می فرمودید", "میفرمودین", "می فرمودین",
+            "بفرمایید ادامه بدید", "ادامه بدید", "ادامه بدهید",
+            "داشتید میگفتید", "داشتید می گفتید", "خب میفرمودید", "خب بفرمایید"
         }
-        if normalized in resume_phrases:
+        compact_message = normalized.replace(" ", "")
+        if normalized in resume_phrases or compact_message in {"میفرمودید", "میفرمودین"}:
             previous_question = last_assistant_question(chat_id)
             if previous_question:
                 save_message(chat_id, "user", user_text)
@@ -463,11 +449,16 @@ def process_message(message):
                 time.sleep(random.uniform(2, 4))
                 send_message(chat_id, question, message_id)
                 return
+            save_message(chat_id, "user", user_text)
+            fixed_answer = "فعلاً سؤال دیگه‌ای از فهرستم ندارم؛ اگر شما موضوعی مدنظرتونه بفرمایید."
+            save_message(chat_id, "assistant", fixed_answer)
+            send_message(chat_id, fixed_answer, message_id)
+            return
 
         fixed_answer = special_reply(user_text)
         if fixed_answer == "__RESUME_LAST_QUESTION__":
             previous_question = last_assistant_question(chat_id)
-            fixed_answer = previous_question or "بفرمایید، ادامه می‌دم."
+            fixed_answer = previous_question or "حتماً، بفرمایید؛ صحبت‌مون درباره علیرضا بود."
         if fixed_answer:
             save_message(chat_id, "user", user_text)
             save_message(chat_id, "assistant", fixed_answer)
