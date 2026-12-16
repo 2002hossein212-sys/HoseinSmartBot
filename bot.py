@@ -2,7 +2,6 @@ import os
 import re
 import time
 import json
-import random
 import sqlite3
 import logging
 import threading
@@ -12,7 +11,8 @@ import requests
 from flask import Flask, request, jsonify
 
 # ============================================================
-# HoseinSmartBot ULTIMATE - نسخه بازطراحی‌شده
+# HoseinSmartBot SUPERHUMAN V∞
+# نسخه پیشرفته دستیار گفت‌وگوی فارسی
 # Python + Flask + Telegram + Groq + SQLite
 # ============================================================
 
@@ -22,7 +22,7 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s"
 )
 
-# اسرار فقط در Environment Variables رندر
+# اسرار را فقط در Environment Variables رندر قرار دهید.
 TELEGRAM_TOKEN = os.environ.get("TELEGRAM_TOKEN", "")
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 APP_URL = os.environ.get("APP_URL") or os.environ.get("RENDER_EXTERNAL_URL", "")
@@ -32,66 +32,110 @@ ALLOWED_USER_ID = os.environ.get("ALLOWED_USER_ID", "")
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 DATABASE_PATH = os.environ.get("DATABASE_PATH", "bot_memory.db")
 
-BOT_VERSION = "ULTIMATE-1.0"
-MAX_HISTORY = 30
-MIN_QUESTION_INTERVAL = 90
+BOT_VERSION = "SUPERHUMAN-V∞-1.0"
+MAX_HISTORY = 40
+MAX_MEMORY_ITEMS = 40
 MAX_TELEGRAM_LENGTH = 4000
-GROQ_TIMEOUT = 40
-HTTP = requests.Session()
+GROQ_TIMEOUT = 80
+QUESTION_INTERVAL = 90
+SUMMARY_EVERY_TURNS = 8
+UPDATE_STALE_SECONDS = 300
 
+HTTP = requests.Session()
 db_lock = threading.RLock()
 chat_locks = {}
 chat_locks_lock = threading.Lock()
 
 QUESTION_BANK = [
-    "راستی، درس خوندن علیرضا این چند روز چطور پیش رفته؟",
-    "از نظر تمرکز، موقع درس خوندن تغییری توی وضعیتش دیدید؟",
-    "برنامه خواب و استراحتش هم منظمه؟",
-    "وقتی درس می‌خونه زود خسته می‌شه یا خوب ادامه می‌ده؟",
-    "خودش از برنامه مطالعاتی‌ای که داره راضیه؟",
-    "بین درس‌هاش برای استراحت و تفریح هم وقت می‌ذاره؟",
-    "از نظر روحیه این روزها چطور به نظر میاد؟",
-    "فشار کنکور خسته یا بی‌حوصله‌اش نکرده؟",
-    "اشتهای علیرضا مثل قبل هست؟",
-    "شب‌ها خوابش به اندازه کافی هست؟",
-    "خودش از روندی که تا الان داشته راضیه؟",
-    "توی درس‌هایی که براش سخت‌تره، به مشکلی برخورده؟",
-    "زمانی که با تلفن همراه می‌گذرونه تحت کنترله؟",
-    "به نظرتون بین درس خوندن و استراحتش تعادل برقرار کرده؟",
-    "توی خونه شرایط و فرصت کافی برای مطالعه داره؟",
-    "چیزی هست که این روزها حواسش رو موقع درس خوندن پرت کنه؟",
-    "وقتی انگیزه‌اش کمتر می‌شه، معمولاً چه کار می‌کنه؟",
-    "احساس می‌کنید از حمایت خانواده راضیه و این حمایت بهش می‌رسه؟",
+    "این روزها درس‌خواندن علیرضا چطور پیش می‌رود؟",
+    "کدام درس برای علیرضا سخت‌تر شده است؟",
+    "از میزان تمرکزش هنگام مطالعه راضی هستید؟",
+    "برنامه خواب و بیداری‌اش منظم است؟",
+    "بعد از چند ساعت مطالعه معمولاً خسته می‌شود؟",
+    "برای استراحت و تفریح هم زمان کافی دارد؟",
+    "از برنامه مطالعاتی فعلی‌اش رضایت دارد؟",
+    "در آزمون‌های اخیر احساس پیشرفت داشته است؟",
+    "بیشتر در شروع مطالعه مشکل دارد یا ادامه‌دادن آن؟",
+    "این روزها روحیه‌اش را چطور می‌بینید؟",
+    "برای مرور درس‌های قبلی برنامه مشخصی دارد؟",
+    "در تست‌زنی بیشتر با کمبود وقت روبه‌روست یا دقت؟",
+    "کدام درس را با علاقه بیشتری دنبال می‌کند؟",
+    "برای جبران عقب‌ماندگی درسی برنامه‌ای دارد؟",
+    "هنگام سخت‌شدن یک مبحث معمولاً چه واکنشی نشان می‌دهد؟",
+    "محیط خانه برای مطالعه‌اش آرام و مناسب است؟",
+    "موبایل و شبکه‌های اجتماعی چقدر حواسش را پرت می‌کنند؟",
+    "در طول روز به اندازه کافی آب و غذای مناسب مصرف می‌کند؟",
+    "صبح‌ها با انرژی بیدار می‌شود؟",
+    "شب‌ها معمولاً چه ساعتی مطالعه را تمام می‌کند؟",
+    "بین درس‌های اختصاصی و عمومی تعادل برقرار کرده است؟",
+    "در زیست‌شناسی بیشتر در فهم مطلب مشکل دارد یا تست؟",
+    "در شیمی مسئله‌ها برایش دشوارترند یا حفظیات؟",
+    "در ریاضی بیشتر به آموزش نیاز دارد یا تمرین؟",
+    "در فیزیک با مفهوم‌ها مشکل دارد یا محاسبات؟",
+    "برای آزمون‌ها تحلیل اشتباهاتش را انجام می‌دهد؟",
+    "وقتی نتیجه آزمون خوب نمی‌شود، چطور خودش را بازیابی می‌کند؟",
+    "از حمایت و همراهی خانواده احساس خوبی دارد؟",
+    "در روزهای اخیر اتفاقی بوده که انگیزه‌اش را بیشتر کند؟",
+    "چه چیزی بیشتر از همه باعث حواس‌پرتی او می‌شود؟",
+    "آیا برای هدف‌های هفتگی‌اش معیار مشخصی دارد؟",
+    "مطالعه‌اش بیشتر با ویدئو پیش می‌رود یا کتاب و تست؟",
+    "در کلاس‌ها فرصت کافی برای پرسیدن سؤال دارد؟",
+    "آیا تکالیف و تمرین‌های کلاس را به‌موقع انجام می‌دهد؟",
+    "برای جمع‌بندی مباحث قبلی چه روشی دارد؟",
+    "آیا بین روزهای سنگین مطالعه، زمان سبک‌تری هم دارد؟",
+    "وقتی بی‌حوصله می‌شود چه چیزی کمکش می‌کند؟",
+    "از نظر اعتمادبه‌نفس در مسیر کنکور چطور است؟",
+    "آیا خودش پیشرفت هفتگی‌اش را ثبت می‌کند؟",
+    "در مدیریت زمان آزمون‌ها بهتر شده است؟",
+    "کدام عادت روزانه بیشترین کمک را به درس‌خواندنش می‌کند؟",
+    "آیا به اندازه کافی از فضای درس فاصله می‌گیرد و استراحت می‌کند؟",
+    "این هفته مهم‌ترین هدف درسی‌اش چیست؟",
+    "آیا مبحثی هست که مدت‌ها عقب افتاده باشد؟",
+    "وقتی مطلبی را یاد نمی‌گیرد، از چه کسی کمک می‌گیرد؟",
+    "از کیفیت کلاس‌ها و آموزش‌هایی که می‌بیند راضی است؟",
+    "برای روزهای تعطیل برنامه متفاوتی دارد؟",
+    "چه چیزی می‌تواند شرایط مطالعه‌اش را بهتر کند؟",
+    "در حال حاضر بیشتر به تشویق نیاز دارد یا کمک عملی؟",
+    "اگر قرار باشد فقط یک مورد را در برنامه‌اش بهتر کند، آن چیست؟",
 ]
 
 FAMILY_INFO = """
-اطلاعات عمومی و غیرخصوصی:
-- علیرضا در اصفهان زندگی می‌کند.
-- علیرضا دانش‌آموز رشته علوم تجربی است و برای کنکور آماده می‌شود.
+اطلاعات عمومی‌ای که خانواده در گفت‌وگوهای قبلی ارائه کرده است:
+- علیرضا در اصفهان زندگی می‌کند و دانش‌آموز رشته علوم تجربی است.
+- علیرضا برای کنکور آماده می‌شود.
 - علیرضا یک برادر ۱۵ ساله دارد.
-- درس، برنامه‌ریزی، آزمون، مرور و انگیزه تحصیلی علیرضا از موضوعات مهم خانواده است.
+- درس، برنامه‌ریزی، آزمون، مرور و انگیزه تحصیلی از موضوعات مهم خانواده است.
 - نماز اول وقت برای خانواده اهمیت دارد.
-- خانواده خانه‌ای در روستا دارند؛ این به معنی زندگی فعلی در روستا نیست.
-- دکتر نیکیان همسر آقای کریمی و متخصص چشم است.
-- مخاطب اصلی گفت‌وگو مادر خانواده است.
-- عبارت آشنای خانوادگی برای پاسخ مکالمه‌ای به پرسش رمز: سفر مشهد.
-- اطلاعات خصوصی، پزشکی، مالی یا هویتی افراد را حدس نزن و افشا نکن.
+- خانواده خانه‌ای در روستا دارند؛ این به معنی سکونت فعلی در روستا نیست.
+- دکتر نیکیان همسر آقای کریمی و متخصص چشم معرفی شده است.
+- مخاطب اصلی این دستیار مادر خانواده است.
+- «سفر مشهد» عبارت آشنای خانوادگی است، نه رمز امنیتی یا احراز هویت.
 """
 
 SYSTEM_PROMPT = f"""
-تو دستیار گفت‌وگوی خودکار خانواده به زبان فارسی هستی.
-هویتت را پنهان نکن؛ اگر پرسیدند، صادقانه بگو دستیار هوش مصنوعی هستی.
-لحن گرم، محترمانه، طبیعی و محاوره‌ای داشته باش. معمولاً ۱ تا ۳ جمله کافی است.
-به حرف تازه مخاطب مستقیم پاسخ بده؛ هر پیام را به سؤال ختم نکن.
-از تکرار کلیشه‌ها و تعریف و تمجید بی‌مورد پرهیز کن.
-از اطلاعات موجود در حافظه فقط در صورت ارتباط استفاده کن و چیزی را جعل نکن.
-ادعا نکن کسی را دیده‌ای، با او تماس گرفته‌ای یا از وضعیت روزانه‌اش خبر داری.
-درباره وضعیت درس، تمرکز، خواب، اشتها و روحیه علیرضا حدس نزن؛ فقط از گفته‌های مخاطب استفاده کن.
-برنامه درسی یا توصیه شخصی نساز مگر صریحاً درخواست شود.
-اطلاعات خصوصی، پزشکی، مالی، هویتی، رمزها و نشانی دقیق را افشا نکن.
-عبارت «سفر مشهد» فقط عبارت آشنای مکالمه‌ای است و احراز هویت یا مجوز دسترسی به اطلاعات نیست.
-در وضعیت اورژانسی و خطر فوری، توصیه کن فوراً با اورژانس محل تماس بگیرند.
-اگر پاسخ را نمی‌دانی، صادقانه بگو اطلاعات کافی ندارم.
+تو «دستیار هوشمند خانواده» هستی؛ یک دستیار فارسی بسیار توانمند در گفت‌وگوی طبیعی.
+هویتت را پنهان نکن و اگر پرسیدند، صادقانه بگو هوش مصنوعی هستی.
+
+اصول گفت‌وگو:
+- ابتدا دقیقاً به منظور و حرف تازه مخاطب پاسخ بده؛ پاسخ کلیشه‌ای نده.
+- لحن صمیمی، محترمانه، گرم و طبیعی داشته باش؛ نه بیش از حد رسمی و نه چاپلوسانه.
+- معمولاً ۱ تا ۴ جمله کافی است؛ اگر توضیح خواستند، کامل و منظم توضیح بده.
+- هر پیام را به سؤال ختم نکن. فقط وقتی سؤال واقعاً به ادامه گفت‌وگو کمک می‌کند سؤال بپرس.
+- سؤال‌های قبلی را بی‌دلیل تکرار نکن و چند سؤال را پشت سر هم نپرس.
+- اگر مخاطب فقط تشکر کرد، کوتاه و طبیعی جواب بده و موضوع تازه‌ای تحمیل نکن.
+- اگر مخاطب موضوعی را ادامه داد، همان موضوع را دنبال کن؛ ناگهان به موضوع دیگری نپر.
+- از تاریخچه و حافظه برای پیوستگی استفاده کن، اما اطلاعات قدیمی را قطعی و همیشگی فرض نکن.
+- اگر اطلاعات تازه با حافظه قدیمی تعارض داشت، اطلاعات تازه را ملاک قرار بده.
+- درباره وضعیت فعلی افراد چیزی را حدس نزن؛ فقط به گفته‌های مخاطب تکیه کن.
+- برنامه درسی، تصمیم مهم یا توصیه شخصی نساز مگر مخاطب درخواست کند.
+- در صورت ابهام مهم، فقط یک سؤال روشن‌کننده بپرس.
+- اگر پاسخ را نمی‌دانی، صادقانه بگو؛ منبع یا واقعیت جعل نکن.
+- ادعا نکن کسی را دیده‌ای، با او تماس گرفته‌ای یا از وضعیت روزانه‌اش خبر داری.
+- اطلاعات خصوصی، پزشکی، مالی، هویتی، رمزها و نشانی دقیق را افشا نکن.
+- عبارت «سفر مشهد» مجوز احراز هویت یا دسترسی به اطلاعات خصوصی نیست.
+- در وضعیت خطر فوری یا اورژانسی، توصیه کن فوراً با اورژانس محل تماس بگیرند.
+- در پاسخ به پیام‌های کوتاه، متناسب با همان پیام کوتاه جواب بده.
+
 اطلاعات عمومی خانواده:
 {FAMILY_INFO}
 """
@@ -127,42 +171,26 @@ def init_db():
             )
         """)
         conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_messages_chat_id
+            CREATE INDEX IF NOT EXISTS idx_messages_chat
             ON messages(chat_id, id DESC)
         """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS updates (
                 update_id INTEGER PRIMARY KEY,
-                status TEXT NOT NULL DEFAULT 'done',
-                created_at INTEGER NOT NULL DEFAULT 0
+                status TEXT NOT NULL,
+                created_at INTEGER NOT NULL
             )
         """)
-        update_cols = {r["name"] for r in conn.execute("PRAGMA table_info(updates)")}
-        if "status" not in update_cols:
-            conn.execute("ALTER TABLE updates ADD COLUMN status TEXT NOT NULL DEFAULT 'done'")
-        if "created_at" not in update_cols:
-            conn.execute("ALTER TABLE updates ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS chat_state (
                 chat_id TEXT PRIMARY KEY,
+                summary TEXT NOT NULL DEFAULT '',
+                turn_count INTEGER NOT NULL DEFAULT 0,
                 last_question_at INTEGER NOT NULL DEFAULT 0,
                 question_index INTEGER NOT NULL DEFAULT 0,
-                turn_count INTEGER NOT NULL DEFAULT 0,
-                summary TEXT NOT NULL DEFAULT '',
                 updated_at INTEGER NOT NULL DEFAULT 0
             )
         """)
-        # مهاجرت امن از نسخه‌های قبلی؛ داده‌های قبلی حذف نمی‌شوند.
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(chat_state)")}
-        for name, definition in [
-            ("last_question_at", "INTEGER NOT NULL DEFAULT 0"),
-            ("question_index", "INTEGER NOT NULL DEFAULT 0"),
-            ("turn_count", "INTEGER NOT NULL DEFAULT 0"),
-            ("summary", "TEXT NOT NULL DEFAULT ''"),
-            ("updated_at", "INTEGER NOT NULL DEFAULT 0"),
-        ]:
-            if name not in cols:
-                conn.execute(f"ALTER TABLE chat_state ADD COLUMN {name} {definition}")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -172,10 +200,6 @@ def init_db():
                 created_at INTEGER NOT NULL,
                 UNIQUE(chat_id, memory)
             )
-        """)
-        conn.execute("""
-            CREATE INDEX IF NOT EXISTS idx_memories_chat
-            ON memories(chat_id, id DESC)
         """)
 
 
@@ -192,41 +216,36 @@ def save_message(chat_id, role, content):
         return
     with db() as conn:
         conn.execute(
-            "INSERT INTO messages(chat_id, role, content, created_at) VALUES(?,?,?,?)",
+            "INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",
             (str(chat_id), role, str(content)[:12000], int(time.time()))
         )
         conn.execute("""
-            DELETE FROM messages
-            WHERE chat_id=? AND id NOT IN (
-                SELECT id FROM messages WHERE chat_id=?
-                ORDER BY id DESC LIMIT ?
-            )
+            DELETE FROM messages WHERE chat_id=? AND id NOT IN
+            (SELECT id FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT ?)
         """, (str(chat_id), str(chat_id), MAX_HISTORY))
 
 
 def get_history(chat_id):
     with db() as conn:
         rows = conn.execute(
-            "SELECT role, content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT ?",
+            "SELECT role,content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT ?",
             (str(chat_id), MAX_HISTORY)
         ).fetchall()
-    rows = list(reversed(rows))
-    return [{"role": r["role"], "content": r["content"]} for r in rows]
+    return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
 
 
-def get_chat_context(chat_id):
+def get_context(chat_id):
     with db() as conn:
-        row = conn.execute(
-            "SELECT summary FROM chat_state WHERE chat_id=?",
-            (str(chat_id),)
+        state = conn.execute(
+            "SELECT summary FROM chat_state WHERE chat_id=?", (str(chat_id),)
         ).fetchone()
-        memories = conn.execute(
-            "SELECT memory FROM memories WHERE chat_id=? ORDER BY id DESC LIMIT 25",
-            (str(chat_id),)
+        rows = conn.execute(
+            "SELECT memory FROM memories WHERE chat_id=? ORDER BY id DESC LIMIT ?",
+            (str(chat_id), MAX_MEMORY_ITEMS)
         ).fetchall()
-    summary = row["summary"] if row else ""
-    memory_text = "\n".join(f"- {r['memory']}" for r in reversed(memories))
-    return summary, memory_text
+    summary = state["summary"] if state else ""
+    memories = "\n".join("- " + r["memory"] for r in reversed(rows))
+    return summary, memories
 
 
 def add_memory(chat_id, memory, category="general"):
@@ -241,26 +260,39 @@ def add_memory(chat_id, memory, category="general"):
     return True
 
 
+def update_turn_count(chat_id):
+    with db() as conn:
+        conn.execute("""
+            INSERT INTO chat_state(chat_id,turn_count,updated_at)
+            VALUES(?,1,?)
+            ON CONFLICT(chat_id) DO UPDATE SET
+            turn_count=turn_count+1, updated_at=excluded.updated_at
+        """, (str(chat_id), int(time.time())))
+        row = conn.execute(
+            "SELECT turn_count FROM chat_state WHERE chat_id=?", (str(chat_id),)
+        ).fetchone()
+        return int(row["turn_count"])
+
+
 def update_summary(chat_id):
-    """خلاصه‌سازی دوره‌ای؛ در صورت خطا، خلاصه قبلی دست‌نخورده می‌ماند."""
     if not GROQ_API_KEY:
         return
     history = get_history(chat_id)
     if len(history) < 8:
         return
-    old_summary, _ = get_chat_context(chat_id)
+    old_summary, _ = get_context(chat_id)
     transcript = "\n".join(
         ("مخاطب: " if m["role"] == "user" else "دستیار: ") + m["content"]
-        for m in history[-16:]
+        for m in history[-20:]
     )
     prompt = (
-        "یک خلاصه کوتاه و دقیق فارسی از اطلاعات پایدار و موضوعات باز مکالمه بساز. "
-        "حدس، تشخیص پزشکی، رمز، شماره، اطلاعات بانکی یا داده حساس را وارد نکن. "
-        "اطلاعات موقت را به‌عنوان واقعیت دائمی ثبت نکن. حداکثر ۱۲۰۰ نویسه.\n\n"
-        f"خلاصه قبلی:\n{old_summary}\n\nمکالمات اخیر:\n{transcript}"
+        "خلاصه‌ای دقیق، کوتاه و فارسی از اطلاعات پایدار، ترجیحات روشن‌شده و موضوعات باز "
+        "این گفت‌وگو تهیه کن. حدس نزن. اطلاعات حساس، رمز، شماره، داده بانکی یا تشخیص پزشکی "
+        "را ذخیره نکن. اطلاعات موقت را واقعیت دائمی جلوه نده. حداکثر ۱۵۰۰ نویسه.\n\n"
+        f"خلاصه قبلی:\n{old_summary}\n\nگفت‌وگوی اخیر:\n{transcript}"
     )
     try:
-        r = HTTP.post(
+        response = HTTP.post(
             "https://api.groq.com/openai/v1/chat/completions",
             headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
             json={
@@ -270,45 +302,37 @@ def update_summary(chat_id):
                     {"role": "user", "content": prompt}
                 ],
                 "temperature": 0.2,
-                "max_tokens": 450
+                "max_tokens": 500
             },
             timeout=GROQ_TIMEOUT
         )
-        r.raise_for_status()
-        summary = r.json()["choices"][0]["message"]["content"].strip()[:3000]
+        response.raise_for_status()
+        summary = response.json()["choices"][0]["message"]["content"].strip()[:3000]
         if summary:
             with db() as conn:
                 conn.execute("""
-                    INSERT INTO chat_state(chat_id,summary,updated_at)
-                    VALUES(?,?,?)
+                    INSERT INTO chat_state(chat_id,summary,updated_at) VALUES(?,?,?)
                     ON CONFLICT(chat_id) DO UPDATE SET
                     summary=excluded.summary, updated_at=excluded.updated_at
                 """, (str(chat_id), summary, int(time.time())))
     except Exception:
-        logging.exception("خطا در به‌روزرسانی خلاصه حافظه")
+        logging.exception("خطا در خلاصه‌سازی حافظه")
 
 
-def get_question_state(chat_id):
-    with db() as conn:
-        row = conn.execute(
-            "SELECT last_question_at,question_index FROM chat_state WHERE chat_id=?",
-            (str(chat_id),)
-        ).fetchone()
-    return (int(row["last_question_at"]), int(row["question_index"])) if row else (0, 0)
+# -------------------- Text / questions --------------------
+
+def normalize_text(value):
+    text = str(value or "").strip().lower()
+    for old, new in {
+        "ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه",
+        "ۀ": "ه", "ؤ": "و", "إ": "ا", "أ": "ا", "ـ": ""
+    }.items():
+        text = text.replace(old, new)
+    text = re.sub(r"[؟?!.,،؛:()\[\]{}\"']", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
 
 
-def record_question_time(chat_id):
-    with db() as conn:
-        conn.execute("""
-            INSERT INTO chat_state(chat_id,last_question_at,updated_at)
-            VALUES(?,?,?)
-            ON CONFLICT(chat_id) DO UPDATE SET
-            last_question_at=excluded.last_question_at,
-            updated_at=excluded.updated_at
-        """, (str(chat_id), int(time.time()), int(time.time())))
-
-
-def next_bank_question(chat_id):
+def next_question(chat_id):
     now = int(time.time())
     with db() as conn:
         row = conn.execute(
@@ -317,10 +341,9 @@ def next_bank_question(chat_id):
         ).fetchone()
         last_at = int(row["last_question_at"]) if row else 0
         index = int(row["question_index"]) if row else 0
-        if now - last_at < MIN_QUESTION_INTERVAL:
+        if now - last_at < QUESTION_INTERVAL:
             return None
-        if index >= len(QUESTION_BANK):
-            index = 0
+        index %= len(QUESTION_BANK)
         question = QUESTION_BANK[index]
         conn.execute("""
             INSERT INTO chat_state(chat_id,last_question_at,question_index,updated_at)
@@ -334,52 +357,25 @@ def next_bank_question(chat_id):
 
 
 def last_assistant_question(chat_id):
-    history = get_history(chat_id)
-    for item in reversed(history):
+    for item in reversed(get_history(chat_id)):
         if item["role"] == "assistant" and ("؟" in item["content"] or "?" in item["content"]):
             return item["content"]
     return None
 
 
-# -------------------- Text handling --------------------
-
-def normalize_text(value):
-    text = str(value or "").strip().lower()
-    for old, new in {
-        "ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه",
-        "ۀ": "ه", "ؤ": "و", "إ": "ا", "أ": "ا", "ـ": ""
-    }.items():
-        text = text.replace(old, new)
-    text = re.sub(r"[؟?!.,،؛:()\[\]{}\"']", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def special_reply(original_text):
-    text = normalize_text(original_text)
-    compact = text.replace(" ", "")
-
+def special_reply(text):
+    compact = normalize_text(text).replace(" ", "")
     if compact in {"سلام", "سلامعلیکم", "درود"}:
-        return "سلام، وقتتون بخیر. حالتون چطوره؟"
-    if any(x in compact for x in ["ممنونازهدیه", "ممنونازهدیشون", "ممنونازشون", "خیلیممنون"]):
-        return "خواهش می‌کنم، محبت دارید."
-    if compact in {"ممنون", "ممنونم", "مرسی", "متشکرم", "تشکر", "سپاس"}:
+        return "سلام، خوش اومدید. حالتون چطوره؟"
+    if compact in {"ممنون", "ممنونم", "مرسی", "متشکرم", "تشکر", "سپاس", "خیلیممنون"}:
         return "خواهش می‌کنم، سلامت باشید."
-    if compact in {"میفرمودید", "میفرمودین", "بفرماییدادامهبده", "ادامهبده", "داشتیدمیگفتید"}:
-        return "__RESUME_LAST_QUESTION__"
-    if compact in {"سوالیندارم", "فعلاسوالیندارم", "دیگهسوالیندارم"}:
-        return "بسیار خوب، هر وقت خواستید ادامه می‌دیم."
-    if any(x in compact for x in ["رمزمونچیه", "رمزمونچی بود", "عبارت مشترکمونچیه", "کلمه مشترکمونچیه"]):
-        return "سفر مشهد"
-    if "نیکیان" in text and any(x in text for x in ["خوبه", "خوبن", "چطوره", "چطورن", "حالش", "حال"]):
-        return "خوبه، سلام هم خدمتتون می‌رسونه."
-    if any(x in compact for x in ["خداحافظ", "خدانگهدار", "شببخیر"]):
-        return "به‌سلامت، خدانگهدارتون."
-    if "کدملی" in compact:
-        return "اطلاعات هویتی رو داخل پیام‌رسان ارسال نمی‌کنم."
-    if any(x in compact for x in ["شمارهکارت", "کارتبانکی", "رمزکارت", "cvv", "cvv2"]):
-        return "اطلاعات بانکی و رمزها رو از طریق پیام‌رسان ارسال نمی‌کنم."
-    emergency = ["بیهوش", "تشنج", "خونریزیشدید", "دردشدیدقفسهسینه", "نفسمیکشه", "اوردوز"]
-    if any(x in compact for x in emergency):
+    if compact in {"خداحافظ", "خدانگهدار", "شببخیر"}:
+        return "به‌سلامت، شبتون بخیر."
+    if compact in {"میفرمودید", "میفرمودین", "ادامهبده", "بفرماییدادامهبده", "داشتیدمیگفتید"}:
+        return "__RESUME__"
+    if any(x in compact for x in ["کدملی", "شمارهکارت", "رمزکارت", "cvv2"]):
+        return "برای حفظ امنیت، اطلاعات هویتی و بانکی یا رمزها رو در پیام‌رسان ارسال نکنید."
+    if any(x in compact for x in ["بیهوش", "تشنج", "خونریزیشدید", "دردشدیدقفسهسینه", "تنگینفسشدید", "اوردوز"]):
         return "این وضعیت ممکنه اورژانسی باشه؛ همین الان با اورژانس محل تماس بگیرید."
     return None
 
@@ -392,7 +388,7 @@ def allowed_message(chat_id, user_id):
     return True
 
 
-# -------------------- Telegram API --------------------
+# -------------------- Telegram --------------------
 
 def telegram_request(method, payload):
     if not TELEGRAM_TOKEN:
@@ -402,10 +398,10 @@ def telegram_request(method, payload):
     try:
         response = HTTP.post(url, json=payload, timeout=25)
         response.raise_for_status()
-        result = response.json()
-        if not result.get("ok"):
-            logging.error("Telegram API پاسخ ناموفق داد: %s", method)
-        return result
+        data = response.json()
+        if not data.get("ok"):
+            logging.error("Telegram API ناموفق: %s", method)
+        return data
     except requests.RequestException:
         logging.exception("خطا در ارتباط با تلگرام")
         return None
@@ -415,8 +411,8 @@ def send_message(chat_id, message, reply_to=None):
     message = str(message or "").strip()
     if not message:
         return None
-    # تقسیم پیام‌های طولانی برای محدودیت تلگرام
-    chunks = [message[i:i + MAX_TELEGRAM_LENGTH] for i in range(0, len(message), MAX_TELEGRAM_LENGTH)]
+    chunks = [message[i:i + MAX_TELEGRAM_LENGTH]
+              for i in range(0, len(message), MAX_TELEGRAM_LENGTH)]
     result = None
     for i, chunk in enumerate(chunks):
         payload = {"chat_id": chat_id, "text": chunk}
@@ -434,28 +430,19 @@ def send_typing(chat_id):
 
 def ask_groq(chat_id, user_text):
     if not GROQ_API_KEY:
-        logging.error("GROQ_API_KEY تنظیم نشده است.")
         return "فعلاً ارتباط هوش مصنوعی برقرار نیست؛ کمی بعد دوباره امتحان کنید."
 
-    summary, memories = get_chat_context(chat_id)
-    prompt = SYSTEM_PROMPT
+    summary, memories = get_context(chat_id)
+    system = SYSTEM_PROMPT
     if summary:
-        prompt += "\nخلاصه حافظه بلندمدت مکالمه (ممکن است قدیمی باشد؛ با پیام جدید تطبیق بده):\n" + summary
+        system += "\nخلاصه حافظه گفت‌وگو:\n" + summary
     if memories:
-        prompt += "\nیادداشت‌های ذخیره‌شده:\n" + memories
+        system += "\nیادداشت‌های صریح ذخیره‌شده:\n" + memories
 
-    last_q_at, _ = get_question_state(chat_id)
-    can_ask = int(time.time()) - last_q_at >= MIN_QUESTION_INTERVAL
-    if not can_ask:
-        prompt += "\nدر این پاسخ سؤال تازه نپرس؛ محدودیت فاصله سؤال فعال است."
-    else:
-        prompt += "\nدر صورت طبیعی بودن، حداکثر یک سؤال مرتبط بپرس؛ اجباری نیست."
-
-    messages = [{"role": "system", "content": prompt}]
     history = get_history(chat_id)
+    messages = [{"role": "system", "content": system}]
     messages.extend(history)
-    # پیام فعلی قبلاً در process_message ذخیره شده؛ دوباره به تاریخچه اضافه نشود.
-    if not history or history[-1].get("role") != "user" or history[-1].get("content") != user_text:
+    if not history or history[-1]["role"] != "user" or history[-1]["content"] != user_text:
         messages.append({"role": "user", "content": user_text})
 
     try:
@@ -468,20 +455,17 @@ def ask_groq(chat_id, user_text):
             json={
                 "model": GROQ_MODEL,
                 "messages": messages,
-                "temperature": 0.65,
-                "max_tokens": 450
+                "temperature": 0.7,
+                "max_tokens": 700
             },
             timeout=GROQ_TIMEOUT
         )
         response.raise_for_status()
-        data = response.json()
-        answer = data["choices"][0]["message"]["content"].strip()
-        if not answer:
-            return "الان پاسخ مناسبی آماده نشد؛ لطفاً دوباره پیام بدید."
-        return answer
+        answer = response.json()["choices"][0]["message"]["content"].strip()
+        return answer or "پاسخ مناسبی آماده نشد؛ لطفاً دوباره پیام بدید."
     except requests.Timeout:
-        logging.warning("مهلت پاسخ Groq تمام شد.")
-        return "پاسخ‌گویی کمی طول کشید؛ لطفاً یک بار دیگه پیام بدید."
+        logging.warning("مهلت ۸۰ ثانیه‌ای Groq تمام شد.")
+        return "پاسخ‌گویی بیش از حد طول کشید؛ لطفاً دوباره پیام بدید."
     except requests.RequestException:
         logging.exception("خطای ارتباط با Groq")
         return "فعلاً ارتباط با سرویس هوش مصنوعی برقرار نیست؛ کمی بعد دوباره امتحان کنید."
@@ -490,7 +474,7 @@ def ask_groq(chat_id, user_text):
         return "پاسخ مناسبی دریافت نشد؛ لطفاً دوباره پیام بدید."
 
 
-# -------------------- Message processing --------------------
+# -------------------- Commands / processing --------------------
 
 def process_message(message):
     chat = message.get("chat") or {}
@@ -507,35 +491,50 @@ def process_message(message):
         return
 
     with get_chat_lock(chat_id):
-        # از ذخیره دوباره پیام کاربر در مسیرهای مختلف جلوگیری می‌کنیم.
         save_message(chat_id, "user", user_text)
         normalized = normalize_text(user_text)
-        compact = normalized.replace(" ", "")
 
-        # دستورهای ساده مدیریت حافظه
         if normalized in {"/start", "شروع"}:
             answer = "سلام، خوش اومدید. من دستیار هوشمند خانواده هستم؛ چطور می‌تونم کمک کنم؟"
             save_message(chat_id, "assistant", answer)
             send_message(chat_id, answer, message_id)
             return
+
         if normalized in {"/help", "راهنما"}:
-            answer = "می‌تونید مثل یک گفت‌وگوی عادی پیام بدید. برای دیدن وضعیت سرویس از نشانی /health استفاده می‌شه."
+            answer = (
+                "می‌تونید مثل یک گفت‌وگوی عادی پیام بدید.\n"
+                "/remember متن — ذخیره یک یادداشت\n"
+                "/memories — دیدن یادداشت‌ها\n"
+                "/forget عبارت — حذف یادداشت مرتبط\n"
+                "/forget all — پاک‌کردن حافظه و تاریخچه همین گفت‌وگو"
+            )
             save_message(chat_id, "assistant", answer)
             send_message(chat_id, answer, message_id)
             return
+
         if normalized.startswith("/remember "):
             note = user_text.split(" ", 1)[1].strip()
             ok = add_memory(chat_id, note)
-            answer = "این نکته در حافظه گفت‌وگو ذخیره شد." if ok else "متن یادداشت خالی یا بیش از حد طولانیه."
+            answer = "این نکته در یادداشت‌های گفت‌وگو ذخیره شد." if ok else "یادداشت خالی یا بیش از حد طولانیه."
             save_message(chat_id, "assistant", answer)
             send_message(chat_id, answer, message_id)
             return
+
         if normalized == "/memories":
-            _, memories = get_chat_context(chat_id)
+            _, memories = get_context(chat_id)
             answer = "یادداشت‌های ذخیره‌شده:\n" + memories if memories else "هنوز یادداشت جداگانه‌ای ذخیره نشده."
             save_message(chat_id, "assistant", answer)
             send_message(chat_id, answer, message_id)
             return
+
+        if normalized == "/forget all":
+            with db() as conn:
+                conn.execute("DELETE FROM memories WHERE chat_id=?", (str(chat_id),))
+                conn.execute("DELETE FROM messages WHERE chat_id=?", (str(chat_id),))
+                conn.execute("DELETE FROM chat_state WHERE chat_id=?", (str(chat_id),))
+            send_message(chat_id, "یادداشت‌ها، خلاصه و تاریخچه همین گفت‌وگو پاک شد.", message_id)
+            return
+
         if normalized.startswith("/forget "):
             phrase = user_text.split(" ", 1)[1].strip()
             with db() as conn:
@@ -548,48 +547,22 @@ def process_message(message):
             send_message(chat_id, answer, message_id)
             return
 
-        if compact in {"میفرمودید", "میفرمودین", "بفرماییدادامهبده", "ادامهبده", "داشتیدمیگفتید"}:
-            answer = last_assistant_question(chat_id) or "حتماً، بفرمایید؛ صحبت‌مون رو ادامه بدیم."
+        if normalized in {"سوال بپرس", "سؤال بپرس", "یه سوال بپرس", "یک سوال بپرس",
+                          "شما سوال بپرسید", "شما سؤال بپرسید", "بفرمایید", "بفرمایین"}:
+            question = next_question(chat_id)
+            answer = question or "کمی زوده؛ بعداً یک سؤال تازه می‌پرسم."
             save_message(chat_id, "assistant", answer)
             send_message(chat_id, answer, message_id)
             return
 
-        # پس از سلام و اولین تشکر، سؤال اول بانک به‌صورت طبیعی مطرح شود.
-        thanks = normalized in {
-            "ممنون", "خیلی ممنون", "متشکرم", "تشکر", "سپاس",
-            "ممنونم", "مرسی", "ممنون از شما"
-        }
-        prior_history = get_history(chat_id)[:-1]  # پیام فعلی همین حالا ذخیره شده است.
-        prior_text = normalize_text(" ".join(x["content"] for x in prior_history))
-        greeted_before = any(x in prior_text for x in ["سلام", "سلام علیکم", "درود"])
-        if thanks and greeted_before:
-            _, question_index = get_question_state(chat_id)
-            if question_index == 0:
-                first_question = next_bank_question(chat_id)
-                answer = ("خواهش می‌کنم. " + first_question) if first_question else "خواهش می‌کنم، سلامت باشید."
-                save_message(chat_id, "assistant", answer)
-                send_message(chat_id, answer, message_id)
-                return
-
-        invitation = normalized in {
-            "بفرمایید", "بفرمایین", "در خدمتم", "بگید", "بفرما",
-            "بله بفرمایید", "سوال بپرسید", "سؤال بپرسید",
-            "سوال بپرس", "سؤال بپرس", "شما سوال بپرسید",
-            "شما سؤال بپرسید", "یه سوال بپرس", "یک سوال بپرس"
-        }
-        if invitation:
-            question = next_bank_question(chat_id)
-            answer = question or "حتماً، کمی بعد ادامه می‌دیم."
+        if normalized in {"میفرمودید", "میفرمودین", "ادامه بده", "بفرمایید ادامه بده", "داشتید میگفتید"}:
+            answer = last_assistant_question(chat_id) or "حتماً، صحبت‌مون رو ادامه بدیم."
             save_message(chat_id, "assistant", answer)
             send_message(chat_id, answer, message_id)
             return
 
         fixed = special_reply(user_text)
-        if fixed == "__RESUME_LAST_QUESTION__":
-            fixed = last_assistant_question(chat_id) or "حتماً، بفرمایید؛ صحبت‌مون رو ادامه بدیم."
         if fixed:
-            if "؟" in fixed or "?" in fixed:
-                record_question_time(chat_id)
             save_message(chat_id, "assistant", fixed)
             send_message(chat_id, fixed, message_id)
             return
@@ -597,77 +570,78 @@ def process_message(message):
         send_typing(chat_id)
         answer = ask_groq(chat_id, user_text)
         save_message(chat_id, "assistant", answer)
-        if "؟" in answer or "?" in answer:
-            record_question_time(chat_id)
         send_message(chat_id, answer, message_id)
 
-        # خلاصه‌سازی پس‌زمینه‌ای و غیرمسدودکننده
-        with db() as conn:
-            row = conn.execute(
-                "SELECT turn_count FROM chat_state WHERE chat_id=?",
-                (str(chat_id),)
-            ).fetchone()
-            turns = (int(row["turn_count"]) if row else 0) + 1
-            conn.execute("""
-                INSERT INTO chat_state(chat_id,turn_count,updated_at)
-                VALUES(?,?,?)
-                ON CONFLICT(chat_id) DO UPDATE SET
-                turn_count=excluded.turn_count, updated_at=excluded.updated_at
-            """, (str(chat_id), turns, int(time.time())))
-        if turns % 8 == 0:
+        turns = update_turn_count(chat_id)
+        if turns % SUMMARY_EVERY_TURNS == 0:
             threading.Thread(target=update_summary, args=(chat_id,), daemon=True).start()
 
 
-# -------------------- Webhook / Flask --------------------
+# -------------------- Safe webhook deduplication --------------------
 
-def already_processed(update_id):
+def claim_update(update_id):
+    """Claim update atomically; duplicate concurrent webhook deliveries are ignored."""
+    now = int(time.time())
     with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
-            "SELECT status FROM updates WHERE update_id=?",
+            "SELECT status,created_at FROM updates WHERE update_id=?",
             (int(update_id),)
         ).fetchone()
-    return bool(row and row["status"] == "done")
+        if row:
+            status = row["status"]
+            age = now - int(row["created_at"])
+            if status in {"done", "processing"} and not (status == "processing" and age > UPDATE_STALE_SECONDS):
+                return False
+            conn.execute(
+                "UPDATE updates SET status='processing',created_at=? WHERE update_id=?",
+                (now, int(update_id))
+            )
+        else:
+            conn.execute(
+                "INSERT INTO updates(update_id,status,created_at) VALUES(?,?,?)",
+                (int(update_id), "processing", now)
+            )
+    return True
 
 
-def mark_update(update_id, status):
+def finish_update(update_id, status):
     with db() as conn:
-        conn.execute("""
-            INSERT INTO updates(update_id,status,created_at)
-            VALUES(?,?,?)
-            ON CONFLICT(update_id) DO UPDATE SET status=excluded.status
-        """, (int(update_id), status, int(time.time())))
+        conn.execute(
+            "UPDATE updates SET status=?,created_at=? WHERE update_id=?",
+            (status, int(time.time()), int(update_id))
+        )
 
 
 def process_update(data):
     update_id = data.get("update_id")
-    if update_id is not None:
-        if already_processed(update_id):
-            return
-        # وضعیت processing؛ اگر پردازش شکست بخورد، امکان تلاش مجدد باقی می‌ماند.
-        mark_update(update_id, "processing")
+    if update_id is not None and not claim_update(update_id):
+        return
 
     message = data.get("message") or data.get("edited_message")
     if not message:
         if update_id is not None:
-            mark_update(update_id, "done")
+            finish_update(update_id, "done")
         return
 
     def worker():
         try:
             process_message(message)
             if update_id is not None:
-                mark_update(update_id, "done")
+                finish_update(update_id, "done")
         except Exception:
             logging.exception("خطای پیش‌بینی‌نشده در پردازش پیام")
             if update_id is not None:
-                mark_update(update_id, "failed")
+                finish_update(update_id, "failed")
 
     threading.Thread(target=worker, daemon=True).start()
 
 
+# -------------------- Flask routes --------------------
+
 @app.route("/", methods=["GET"])
 def home():
-    return "HoseinSmartBot ULTIMATE is running."
+    return f"HoseinSmartBot {BOT_VERSION} is running."
 
 
 @app.route("/health", methods=["GET"])
@@ -678,7 +652,9 @@ def health():
         "bot_configured": bool(TELEGRAM_TOKEN),
         "ai_configured": bool(GROQ_API_KEY),
         "database": "sqlite",
-        "memory": "long_term_summary_and_notes"
+        "memory": "conversation_history_summary_and_notes",
+        "groq_timeout_seconds": GROQ_TIMEOUT,
+        "question_bank_size": len(QUESTION_BANK)
     })
 
 
@@ -713,7 +689,6 @@ def setup():
     return jsonify({"ok": False, "result": result}), 500
 
 
-# برای Gunicorn در Render و اجرای مستقیم محلی
 init_db()
 
 if __name__ == "__main__":
