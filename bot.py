@@ -262,27 +262,42 @@ def get_question_state(chat_id):
         conn.close()
     return (int(row[0]), int(row[1])) if row else (0, 0)
 
+
 def next_bank_question(chat_id):
     now = int(time.time())
+
     with db_lock:
         conn = db_connect()
         row = conn.execute(
             "SELECT last_question_at, question_index FROM chat_state WHERE chat_id = ?",
-            (str(chat_id),)).fetchone()
+            (str(chat_id),)
+        ).fetchone()
+
         last_at, index = (int(row[0]), int(row[1])) if row else (0, 0)
-        if now - last_at < MIN_QUESTION_INTERVAL or index >= len(QUESTION_BANK):
+
+        if index >= len(QUESTION_BANK):
+            index = 0
+
+        if now - last_at < MIN_QUESTION_INTERVAL:
             conn.close()
-            return None
+            return "__WAIT__"
+
         question = QUESTION_BANK[index]
-        conn.execute("""INSERT INTO chat_state (chat_id, last_question_at, question_index)
-            VALUES (?, ?, ?) ON CONFLICT(chat_id) DO UPDATE SET
+
+        conn.execute("""
+            INSERT INTO chat_state (chat_id, last_question_at, question_index)
+            VALUES (?, ?, ?)
+            ON CONFLICT(chat_id) DO UPDATE SET
             last_question_at=excluded.last_question_at,
-            question_index=excluded.question_index""",
-            (str(chat_id), now, index + 1))
+            question_index=excluded.question_index
+        """, (str(chat_id), now, index + 1))
+
         conn.commit()
         conn.close()
+
     return question
 
+  
 def already_processed(update_id):
     with db_lock:
         conn = db_connect()
