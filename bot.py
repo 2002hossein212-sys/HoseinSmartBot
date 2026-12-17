@@ -22,75 +22,42 @@ GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 DATABASE_PATH = os.environ.get("DATABASE_PATH", "bot_memory.db")
 
 MAX_HISTORY = 30
-MIN_QUESTION_INTERVAL = 90
+MIN_QUESTION_INTERVAL = 180
+MAX_QUESTION_INTERVAL = 240
 GROQ_TIMEOUT = 80
 TELEGRAM_TIMEOUT = 25
-BOT_VERSION = "SUPERHUMAN-V-infinity-1.1"
+BOT_VERSION = "SUPERHUMAN-V-infinity-1.2"
 
+# فقط سؤال‌های مربوط به درس و پیشرفت تحصیلی علیرضا
 QUESTION_BANK = [
-    "راستی، درس خوندن علیرضا این چند روز چطور پیش رفته؟",
-    "از نظر تمرکز، موقع درس خوندن تغییری توی وضعیتش دیدید؟",
-    "برنامه خواب و استراحتش هم منظمه؟",
-    "وقتی درس می‌خونه زود خسته می‌شه یا خوب ادامه می‌ده؟",
-    "خودش از برنامه مطالعاتی‌ای که داره راضیه؟",
-    "بین درس‌هاش برای استراحت و تفریح هم وقت می‌ذاره؟",
-    "از نظر روحیه این روزها چطور به نظر میاد؟",
-    "فشار کنکور خسته یا بی‌حوصله‌اش نکرده؟",
-    "اشتهای علیرضا مثل قبل هست؟",
-    "شب‌ها خوابش به اندازه کافی هست؟",
-    "خودش از روندی که تا الان داشته راضیه؟",
-    "توی درس‌هایی که براش سخت‌تره، به مشکلی برخورده؟",
-    "زمانی که با تلفن همراه می‌گذرونه تحت کنترله؟",
-    "به نظرتون بین درس خوندن و استراحتش تعادل برقرار کرده؟",
-    "توی خونه شرایط و فرصت کافی برای مطالعه داره؟",
-    "چیزی هست که این روزها حواسش رو موقع درس خوندن پرت کنه؟",
-    "وقتی انگیزه‌اش کمتر می‌شه، معمولاً چه کار می‌کنه؟",
-    "احساس می‌کنید از حمایت خانواده راضیه و این حمایت بهش می‌رسه؟",
-    "این روزها بیشتر روی کدوم درس‌ها وقت می‌ذاره؟",
-    "برای مرور درس‌های قبلی برنامه مشخصی داره؟",
-    "آزمون‌های آزمایشی رو منظم دنبال می‌کنه؟",
-    "بعد از آزمون، اشتباه‌هاش رو بررسی می‌کنه؟",
-    "مطالعه‌اش بیشتر با آرامش پیش می‌ره یا با عجله؟",
-    "صبح‌ها راحت از خواب بیدار می‌شه؟",
-    "بعد از چند ساعت مطالعه، استراحت کافی داره؟",
-    "محیط مطالعه‌اش معمولاً آروم و مناسبه؟",
-    "برای درس خوندن از گوشی یا ابزارهای دیجیتال زیاد استفاده می‌کنه؟",
-    "وقتی یک مبحث سخت می‌شه، معمولاً چطور باهاش کنار میاد؟",
-    "احساس می‌کنید حجم درس‌ها براش قابل مدیریته؟",
-    "این روزها از پیشرفتش با شما صحبت می‌کنه؟",
-    "برای روزهای تعطیل هم برنامه مطالعه و استراحت داره؟",
-    "فعالیت بدنی یا پیاده‌روی هم توی برنامه‌اش هست؟",
-    "بعد از مطالعه طولانی، حال و انرژی‌اش چطوره؟",
-    "موقع درس خوندن بیشتر تنهایی رو ترجیح می‌ده یا حضور خانواده؟",
-    "در خانه چیزی هست که تمرکزش رو بیشتر به هم بزنه؟",
-    "برای رسیدن به هدف کنکور هنوز انگیزه خوبی داره؟",
-    "وقتی از درس خسته می‌شه، خانواده چطور کمکش می‌کنن؟",
-    "از روش تدریس کلاس‌ها و معلم‌هاش راضیه؟",
-    "تکلیف‌ها و تست‌ها رو به‌موقع انجام می‌ده؟",
-    "برای درس‌هایی که عقب افتاده، برنامه جبرانی داره؟",
-    "در طول روز آب و غذای کافی مصرف می‌کنه؟",
-    "آخر هفته‌ها فرصت می‌کنه کمی از فضای درس فاصله بگیره؟",
-    "این روزها بیشتر چه چیزی خوشحالش می‌کنه؟",
-    "موضوعی هست که ذهنش رو درگیر کرده باشه؟",
-    "وقتی نتیجه آزمون مطابق انتظارش نیست، چطور واکنش نشون می‌ده؟",
-    "به نظرتون برنامه فعلیش با زمان باقی‌مونده تا کنکور تناسب داره؟",
-    "خودش درباره نقاط قوت و ضعفش چه نظری داره؟",
-    "در کنار درس، زمانی برای خانواده هم در نظر می‌گیره؟",
-    "این روزها حال‌وهوای کلی خونه و درس خوندنش چطوره؟",
-    "کاری هست که فکر می‌کنید حمایت خانواده رو براش مؤثرتر کنه؟",
+    "علیرضا این روزا خوب درس می‌خونه؟",
+    "از برنامه درس خوندنش راضیه؟",
+    "درسای سختش رو چطور پیش می‌بره؟",
+    "برای آزمون‌هاش خوب آماده می‌شه؟",
+    "تست زدن رو هم جدی دنبال می‌کنه؟",
+    "چیزی از درساش عقب نمونده؟",
+    "موقع درس خوندن حواسش جمعه یا زود خسته می‌شه؟",
+    "خودش برای درس خوندن اشتیاق داره؟",
+    "توی درسایی که ضعیف‌تر بود، بهتر شده؟",
+    "این روزا نسبت به قبل بیشتر تلاش می‌کنه؟",
+    "تمرکزش موقع مطالعه بهتر شده؟",
+    "مرور درس‌هاش رو مرتب انجام می‌ده؟",
+    "امروز چقدر درس خونده؟",
+    "مطالبی رو که می‌خونه خوب یاد می‌گیره؟",
+    "برای رفع اشکال درساش وقت می‌ذاره؟",
+    "موقع درس خوندن گوشی حواسش رو پرت نمی‌کنه؟",
+    "برنامه روزانه‌اش رو منظم دنبال می‌کنه؟",
+    "از نتیجه آزمون‌های اخیرش راضیه؟",
+    "درس‌هایی که عقب افتاده رو چطور جبران می‌کنه؟",
+    "فکر می‌کنید برای هدف کنکورش خوب تلاش می‌کنه؟",
 ]
 
 FAMILY_INFO = """
 اطلاعات عمومی و غیرخصوصی:
-- علیرضا در اصفهان زندگی می‌کند.
 - علیرضا دانش‌آموز رشته علوم تجربی است و برای کنکور آماده می‌شود.
-- علیرضا یک برادر ۱۵ ساله دارد.
-- درس، برنامه‌ریزی، آزمون، مرور و انگیزه تحصیلی علیرضا از موضوعات مهم خانواده است.
-- نماز اول وقت برای خانواده اهمیت دارد.
-- خانواده خانه‌ای در روستا دارند؛ این به معنی زندگی فعلی در روستا نیست.
-- دکتر نیکیان همسر آقای کریمی و متخصص چشم است.
-- مخاطب اصلی گفت‌وگو مادر خانواده است.
-- عبارت آشنای خانوادگی برای پاسخ مکالمه‌ای به پرسش رمز: سفر مشهد.
+- مخاطب این بخش از مکالمه مادر علیرضاست.
+- موضوع پیگیری با مادر علیرضا فقط درس، مطالعه، برنامه‌ریزی، آزمون و پیشرفت تحصیلی علیرضاست.
+- درباره خواب، اشتها، بیماری، مسائل شخصی یا سایر موضوعات زندگی علیرضا سؤال پیگیری نکن، مگر مادر خودش مطرح کند.
 - اطلاعات خصوصی، پزشکی، مالی یا هویتی افراد را حدس نزن و افشا نکن.
 """
 
@@ -100,33 +67,35 @@ SYSTEM_PROMPT = f"""
 اگر هویتت را پرسیدند، کوتاه و صادقانه بگو سامانه پاسخ‌گوی خودکار هستی.
 
 لحن:
-- گرم، صمیمی، مؤدب، محاوره‌ای و طبیعی؛ نه اداری و نه بیش از حد خودمانی.
+- گرم، صمیمی، خودمانی و محترمانه؛ مثل یک آشنای خانوادگی، نه منشی یا ربات اداری.
+- از فارسی محاوره‌ای طبیعی استفاده کن؛ مثل «این روزا»، «درساش»، «خوب پیش می‌ره».
 - معمولاً یک یا دو جمله کافی است.
-- از عبارت‌های کلیشه‌ای و تکراری مثل «متوجه شدم» و «در خدمتم» پشت سر هم استفاده نکن.
-- اول به حرف مخاطب واکنش نشان بده و موضوع خودش را دنبال کن.
-- هر پاسخ را با سؤال تمام نکن؛ سؤال فقط وقتی مطرح شود که ادامه‌اش طبیعی باشد.
-- اگر مخاطب درباره موضوعی غیر از علیرضا حرف زد، همان موضوع را دنبال کن.
-- از جواب مخاطب نتیجه‌ای فراتر از حرف خودش نگیر.
-- ادعا نکن علیرضا را دیده‌ای یا از حال روزانه‌اش خبر داری.
-- درباره وضعیت درس، تمرکز، خواب، اشتها و روحیه علیرضا حدس نزن؛ از مادر بپرس.
-- سؤال‌های فهرست را تدریجی مطرح کن؛ هر بار حداکثر یک سؤال.
-- بین سؤال‌های برنامه‌ریزی‌شده حداقل ۹۰ ثانیه فاصله باشد.
-- اگر مخاطب خودش موضوع تازه‌ای مطرح کرد، اول همان را پاسخ بده.
-- سؤال‌ها را مکانیکی و در پاسخ هر تشکر کوتاه تکرار نکن.
-- برنامه درسی یا توصیه شخصی نساز، مگر مشخصاً درخواست شود.
-- اطلاعات یا اتفاقی درباره خانواده جعل نکن.
+- اول به حرف مخاطب واکنش طبیعی نشان بده و بعد، فقط اگر لازم بود، ادامه بده.
+- جواب‌ها را با عبارت‌های کلیشه‌ای مثل «در خدمتم» یا «هر زمان نیاز داشتید» تمام نکن.
+- هر پاسخ را با سؤال تمام نکن.
+- اگر مخاطب درباره موضوعی غیر از درس علیرضا حرف زد، همان موضوع را طبیعی دنبال کن.
+- از حرف مخاطب نتیجه‌ای فراتر از گفته خودش نگیر و چیزی درباره علیرضا جعل نکن.
+
+قواعد مخصوص گفت‌وگو با مادر علیرضا:
+- سؤال‌های پیگیری فقط درباره درس و پیشرفت تحصیلی علیرضا باشند.
+- از بانک سؤال فقط ایده بگیر؛ سؤال‌ها را عیناً و به ترتیب فهرست نخوان.
+- هر بار حداکثر یک سؤال کوتاه و طبیعی بپرس.
+- سؤال را با توجه به پاسخ قبلی مادر انتخاب کن و از پرسیدن سؤال تکراری خودداری کن.
+- سؤال‌ها نباید حالت پرسش‌نامه، بازجویی یا گزارش‌گیری پیدا کنند.
+- اگر مادر خودش اطلاعات کافی داد، به‌جای سؤال تازه، به حرفش واکنش نشان بده.
+- برای سؤال برنامه‌ریزی‌شده، فقط وقتی زمان مجاز شده سؤال بپرس؛ قبل از آن در پاسخ سؤال تازه مطرح نکن.
+- هیچ‌وقت چند سؤال را در یک پیام پشت سر هم نیاور.
 
 اطلاعات قطعی:
 {FAMILY_INFO}
 
-قواعد:
-- اگر پاسخ را نمی‌دانی یا اطلاعات کافی نداری، بگو: بعداً بهتون میگم.
-- اگر مخاطب خداحافظی کرد، بگو: به‌سلامت، خدانگهدارتون.
-- درباره مسائل پزشکی یا خصوصی افراد تشخیص یا تجویز نده.
+قواعد عمومی:
+- اگر پاسخ را نمی‌دانی یا اطلاعات کافی نداری، بگو: «بعداً بهتون میگم.»
+- اگر مخاطب خداحافظی کرد، بگو: «به‌سلامت، خدانگهدارتون.»
+- درباره مسائل پزشکی تشخیص یا تجویز نده.
 - اطلاعات بانکی، رمزها، کد ملی و نشانی دقیق را درخواست یا افشا نکن.
 - در وضعیت اورژانسی توصیه کن فوراً با اورژانس محل تماس بگیرند.
 - ادعا نکن تماس گرفته‌ای یا کاری خارج از توان سامانه انجام داده‌ای.
-- عبارت «سفر مشهد» روش احراز هویت یا مجوز دسترسی به اطلاعات خصوصی نیست.
 - بدون دریافت پیام جدید، پیام آغازگر یا پیگیری خودکار نفرست.
 """
 
@@ -167,7 +136,7 @@ def special_reply(original_text):
         return "__RESUME_LAST_QUESTION__"
 
     if compact in {"سوالی نیست", "سوالینیست", "فعلاسوالیندارم", "دیگهسوالیندارم"}:
-        return "بسیار خوب، هر وقت خواستید ادامه می‌دیم."
+        return "باشه، هر وقت خواستید صحبت رو ادامه می‌دیم."
 
     if compact in {"بفرمایید", "بفرمایین", "درخدمتم", "بگید", "بفرما", "بلهبفرمایید"}:
         return None
@@ -190,7 +159,7 @@ def special_reply(original_text):
         return "حتماً، سلامتون رو می‌رسونه."
 
     if "نیکیان" in text and any(w in text for w in ("خوبه", "خوبن", "چطوره", "چطورن", "حالش", "حال", "چه خبر", "سلامته")):
-        return "خوبه، سلام هم خدمتتون می‌رسونه."
+        return "خوبه، ممنون که پرسیدید. شما خوبید؟"
 
     if any(w in compact for w in ("هدیه", "هدیشون", "هدیتون", "کادو", "تقدیمی", "سوغاتی")):
         if any(w in compact for w in ("ممنون", "متشکرم", "تشکر", "دستشون", "دستتون")):
@@ -246,8 +215,13 @@ def init_db():
         conn.execute("""CREATE TABLE IF NOT EXISTS chat_state (
             chat_id TEXT PRIMARY KEY,
             last_question_at INTEGER NOT NULL DEFAULT 0,
-            question_index INTEGER NOT NULL DEFAULT 0
+            question_index INTEGER NOT NULL DEFAULT 0,
+            next_question_at INTEGER NOT NULL DEFAULT 0
         )""")
+        # سازگاری با دیتابیس نسخه‌های قبلی
+        columns = {row[1] for row in conn.execute("PRAGMA table_info(chat_state)").fetchall()}
+        if "next_question_at" not in columns:
+            conn.execute("ALTER TABLE chat_state ADD COLUMN next_question_at INTEGER NOT NULL DEFAULT 0")
         conn.commit()
         conn.close()
 
@@ -300,11 +274,28 @@ def get_question_state(chat_id):
     with db_lock:
         conn = db_connect()
         row = conn.execute(
-            "SELECT last_question_at, question_index FROM chat_state WHERE chat_id = ?",
+            "SELECT last_question_at, question_index, next_question_at FROM chat_state WHERE chat_id = ?",
             (str(chat_id),),
         ).fetchone()
         conn.close()
-    return (int(row[0]), int(row[1])) if row else (0, 0)
+    return (int(row[0]), int(row[1]), int(row[2])) if row else (0, 0, 0)
+
+
+def mark_question_asked(chat_id):
+    now = int(time.time())
+    next_at = now + random.randint(MIN_QUESTION_INTERVAL, MAX_QUESTION_INTERVAL)
+    with db_lock:
+        conn = db_connect()
+        conn.execute(
+            """INSERT INTO chat_state (chat_id, last_question_at, next_question_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(chat_id) DO UPDATE SET
+               last_question_at=excluded.last_question_at,
+               next_question_at=excluded.next_question_at""",
+            (str(chat_id), now, next_at),
+        )
+        conn.commit()
+        conn.close()
 
 
 def next_bank_question(chat_id):
@@ -312,24 +303,26 @@ def next_bank_question(chat_id):
     with db_lock:
         conn = db_connect()
         row = conn.execute(
-            "SELECT last_question_at, question_index FROM chat_state WHERE chat_id = ?",
+            "SELECT last_question_at, question_index, next_question_at FROM chat_state WHERE chat_id = ?",
             (str(chat_id),),
         ).fetchone()
-        last_at, index = (int(row[0]), int(row[1])) if row else (0, 0)
+        last_at, index, next_at = (int(row[0]), int(row[1]), int(row[2])) if row else (0, 0, 0)
 
-        if now - last_at < MIN_QUESTION_INTERVAL:
+        if now < next_at:
             conn.close()
             return "__WAIT__"
 
         index %= len(QUESTION_BANK)
         question = QUESTION_BANK[index]
+        new_next_at = now + random.randint(MIN_QUESTION_INTERVAL, MAX_QUESTION_INTERVAL)
         conn.execute(
-            """INSERT INTO chat_state (chat_id, last_question_at, question_index)
-               VALUES (?, ?, ?)
+            """INSERT INTO chat_state (chat_id, last_question_at, question_index, next_question_at)
+               VALUES (?, ?, ?, ?)
                ON CONFLICT(chat_id) DO UPDATE SET
                last_question_at=excluded.last_question_at,
-               question_index=excluded.question_index""",
-            (str(chat_id), now, (index + 1) % len(QUESTION_BANK)),
+               question_index=excluded.question_index,
+               next_question_at=excluded.next_question_at""",
+            (str(chat_id), now, (index + 1) % len(QUESTION_BANK), new_next_at),
         )
         conn.commit()
         conn.close()
@@ -384,13 +377,13 @@ def ask_groq(chat_id, user_text):
         logging.error("GROQ_API_KEY تنظیم نشده است.")
         return "بعداً بهتون میگم."
 
-    last_question_at, _ = get_question_state(chat_id)
-    can_ask_question = int(time.time()) - last_question_at >= MIN_QUESTION_INTERVAL
+    _, _, next_question_at = get_question_state(chat_id)
+    can_ask_question = int(time.time()) >= next_question_at
     prompt = SYSTEM_PROMPT
     if not can_ask_question:
-        prompt += "\nدر این پاسخ سؤال نپرس؛ اخیراً سؤال پرسیده‌ای."
+        prompt += "\nدر این پاسخ سؤال نپرس؛ هنوز فاصله ۳ تا ۴ دقیقه‌ای از سؤال قبلی کامل نشده است."
     else:
-        prompt += "\nدر صورت طبیعی بودن ادامه مکالمه، حداکثر یک سؤال کوتاه و مرتبط بپرس؛ اجباری نیست."
+        prompt += "\nاگر ادامه مکالمه واقعاً طبیعی است، فقط یک سؤال کوتاه درباره درس و پیشرفت تحصیلی علیرضا بپرس؛ اجباری نیست."
 
     messages = [{"role": "system", "content": prompt}]
     messages.extend(get_history(chat_id))
@@ -421,17 +414,7 @@ def ask_groq(chat_id, user_text):
         save_message(chat_id, "assistant", answer)
 
         if "؟" in answer or "?" in answer:
-            with db_lock:
-                conn = db_connect()
-                conn.execute(
-                    """INSERT INTO chat_state (chat_id, last_question_at)
-                       VALUES (?, ?)
-                       ON CONFLICT(chat_id) DO UPDATE SET
-                       last_question_at=excluded.last_question_at""",
-                    (str(chat_id), int(time.time())),
-                )
-                conn.commit()
-                conn.close()
+            mark_question_asked(chat_id)
         return answer
     except requests.Timeout:
         logging.warning("درخواست Groq پس از %s ثانیه timeout شد.", GROQ_TIMEOUT)
@@ -486,30 +469,12 @@ def process_message(message):
             "یه سوال بپرس", "یک سوال بپرس", "سوال بپرسین", "سؤال بپرسین",
         }
 
-        history = get_history(chat_id)
-        old_history = normalize_text(" ".join(item.get("content", "") for item in history))
-        is_thanks = normalized in {
-            "ممنون", "خیلی ممنون", "متشکرم", "تشکر", "سپاس",
-            "ممنونم", "مرسی", "ممنون از شما",
-        }
-        greeted_before = any(p in old_history for p in ("سلام", "سلام علیکم", "درود"))
-
-        if is_thanks and greeted_before:
-            _, question_index = get_question_state(chat_id)
-            if question_index == 0:
-                question = next_bank_question(chat_id)
-                answer = ("خواهش می‌کنم، سلامت باشید." if question == "__WAIT__"
-                          else "خواهش می‌کنم. " + question)
-                save_message(chat_id, "user", user_text)
-                save_message(chat_id, "assistant", answer)
-                time.sleep(random.uniform(1, 2))
-                send_message(chat_id, answer, message_id)
-                return
-
         if invitation:
             question = next_bank_question(chat_id)
-            answer = ("حتماً، کمی بعد ادامه می‌دیم." if question == "__WAIT__"
-                      else question)
+            if question == "__WAIT__":
+                answer = "جانم، گوش می‌کنم 😊"
+            else:
+                answer = question
             save_message(chat_id, "user", user_text)
             save_message(chat_id, "assistant", answer)
             time.sleep(random.uniform(1, 2))
@@ -524,17 +489,7 @@ def process_message(message):
             save_message(chat_id, "user", user_text)
             save_message(chat_id, "assistant", fixed_answer)
             if "؟" in fixed_answer or "?" in fixed_answer:
-                with db_lock:
-                    conn = db_connect()
-                    conn.execute(
-                        """INSERT INTO chat_state (chat_id, last_question_at)
-                           VALUES (?, ?)
-                           ON CONFLICT(chat_id) DO UPDATE SET
-                           last_question_at=excluded.last_question_at""",
-                        (str(chat_id), int(time.time())),
-                    )
-                    conn.commit()
-                    conn.close()
+                mark_question_asked(chat_id)
             time.sleep(random.uniform(1, 2))
             send_message(chat_id, fixed_answer, message_id)
             return
@@ -569,6 +524,7 @@ def health():
         "database": "sqlite",
         "groq_timeout_seconds": GROQ_TIMEOUT,
         "question_bank_size": len(QUESTION_BANK),
+        "question_interval_seconds": "180-240",
         "memory": "conversation_history",
     })
 
