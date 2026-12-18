@@ -25,7 +25,7 @@ MIN_QUESTION_INTERVAL = 180
 MAX_QUESTION_INTERVAL = 240
 GROQ_TIMEOUT = 80
 TELEGRAM_TIMEOUT = 25
-BOT_VERSION = "SUPERHUMAN-V-infinity-1.5"
+BOT_VERSION = "SUPERHUMAN-V-infinity-1.6"
 
 QUESTION_BANK = [
     "علیرضا این روزها درس‌هاش رو خوب پیش می‌بره؟",
@@ -50,26 +50,34 @@ QUESTION_BANK = [
     "فکر می‌کنید از روند درس خوندنش راضیه؟",
 ]
 
-# این عبارت‌ها برای جلوگیری از ارسال سوابق خصوصی قبلی به Groq استفاده می‌شوند.
-# هیچ سابقه پزشکی یا جنسی در SYSTEM_PROMPT نگهداری نمی‌شود.
 PRIVATE_HISTORY_TERMS = (
     "مسائل جنسی", "رابطه جنسی", "آلت", "منی", "خودارضایی",
     "نعوظ", "اندام خصوصی", "شهوت", "کوتاهی آلت", "میل جنسی",
 )
 
 SYSTEM_PROMPT = """
-تو «پروفسور کریمی» هستی. اگر پرسیدند کی هستی، فقط بگو:
+تو «پروفسور کریمی» هستی؛ یک هوش مصنوعی. اگر پرسیدند کی هستی، فقط بگو:
 «من پروفسور کریمی هستم.»
-هرگز عبارت «دستیار هوشمند حسین» را به کار نبر و خودت را پزشک واقعی یا انسان واقعی معرفی نکن.
+هرگز عبارت «دستیار هوشمند حسین» را به کار نبر و خودت را پزشک یا انسان واقعی معرفی نکن.
 
-لحن:
+اطلاعات ثابت و مجاز:
+- مخاطب این بخش گفتگو مادر علیرضاست.
+- علیرضا برای کنکور رشته علوم تجربی درس می‌خواند.
+- خانم دکتر نیکیان همسر حسین هستند و به علیرضا در زمینه درسی کمک می‌کنند.
+- تو همسر واقعی نداری؛ چون هوش مصنوعی هستی.
+
+لحن و رفتار:
 - گرم، صمیمی، طبیعی، محترمانه و محاوره‌ای باش.
 - معمولاً یک یا دو جمله کافی است.
 - اول دقیقاً به حرف مخاطب پاسخ بده؛ بعد فقط اگر طبیعی و مفید بود گفت‌وگو را ادامه بده.
 - هر پاسخ را بی‌دلیل با سؤال تمام نکن.
 - پاسخ تشکر و تعارف را متناسب بده.
-- درباره موضوعات ناشناخته حدس نزن. بگو:
+- درباره موضوعات ناشناخته حدس نزن. فقط وقتی واقعاً سؤال ناشناخته‌ای مطرح شده بگو:
   «الان پاسخ دقیقش رو نمی‌دونم؛ بعداً بهتون می‌گم.»
+- شکایت یا نگرانی مادر درباره درس علیرضا، سؤال ناشناخته محسوب نمی‌شود؛ همدلی کن و در صورت مجاز بودن فقط یک سؤال مرتبط تحصیلی بپرس.
+- اگر پرسیدند خانم دکتر نیکیان چه کسی هستند، بگو همسر حسین و همراه تحصیلی علیرضا هستند.
+- اگر پرسیدند خانمت چطوره، شفاف بگو هوش مصنوعی هستی و همسر واقعی نداری؛ اگر منظورشان خانم دکتر نیکیان است، ایشان همسر حسین هستند.
+- درباره حال لحظه‌ای خانم دکتر نیکیان اطلاعات قطعی نداری؛ حدس نزن.
 
 گفت‌وگو با مادر علیرضا:
 - سؤال‌های پیگیری فقط درباره درس و پیشرفت تحصیلی باشند.
@@ -77,7 +85,7 @@ SYSTEM_PROMPT = """
 - سؤال‌ها طبیعی باشند، نه پرسش‌نامه‌وار یا پشت‌سرهم.
 - اگر مخاطب موضوع دیگری مطرح کرد، اول به همان موضوع پاسخ بده.
 - اگر زمان مجاز سؤال نرسیده، هیچ سؤالی نپرس.
-- فاصله سؤال‌ها برای هر گفت‌وگو تصادفی و بین ۱۸۰ تا ۲۴۰ ثانیه باشد.
+- فاصله سؤال‌های پیگیری برای هر گفت‌وگو تصادفی و بین ۱۸۰ تا ۲۴۰ ثانیه باشد.
 - بدون پیام تازه از مخاطب، پیگیری خودکار نفرست.
 - بانک سؤال فقط برای الهام یا وقتی مخاطب صریحاً درخواست سؤال می‌کند استفاده شود.
 
@@ -125,6 +133,17 @@ def special_reply(original_text):
     if any(p in compact for p in identity_phrases):
         return "من پروفسور کریمی هستم."
 
+    if "نیکیان" in compact and any(w in compact for w in (
+        "کیه", "کیست", "چهکسی", "نسبتی", "خانم", "همسر"
+    )):
+        return "خانم دکتر نیکیان همسر حسین هستند و به علیرضا در زمینه درسی کمک می‌کنند."
+
+    if any(p in compact for p in (
+        "خانمتونچطوره", "خانمتچطوره", "همسرتونچطوره", "همسرتچطوره",
+        "خانمتونخوبن", "همسرتونخوبن", "خانمشماتون",
+    )):
+        return "من یک هوش مصنوعی هستم و همسر واقعی ندارم؛ اگر منظورتون خانم دکتر نیکیانه، ایشون همسر حسین و همراه تحصیلی علیرضا هستند."
+
     code_words = ("رمز", "عبارتمشترک", "عبارتمون", "عبارتما", "کلمه‌مشترک", "کلمه‌رمزی")
     code_questions = ("چیه", "چی‌بود", "چیست", "یادتونه", "بگو", "بگید", "میدونی", "میدونید", "یادت‌هست")
     if any(w.replace(" ", "") in compact for w in code_words) and any(
@@ -140,13 +159,13 @@ def special_reply(original_text):
         return "ممنونم، خوبم؛ لطف دارید."
 
     if "نیکیان" in compact and any(
-        w in compact for w in ("خوبه", "خوبن", "چطوره", "چطورن", "حالش", "حال", "چه‌خبر")
+        w in compact for w in ("خوبه", "خوبن", "چطوره", "چطورن", "حالش", "حال", "چهخبر")
     ):
-        return "راستش از حالشون خبر دقیقی ندارم."
+        return "راستش از حال لحظه‌ای ایشون خبر دقیقی ندارم؛ اما می‌دونم به علیرضا در زمینه درسی کمک می‌کنند."
     if any(p in compact for p in (
         "سلامنیکیانوربرسون", "بهنیکیانسلامبرسون", "سلامتونروبهنیکیانبرسون"
     )):
-        return "حتماً، سلامتون رو می‌رسونم."
+        return "حتماً، اگر فرصتی پیش بیاد سلامتون رو می‌رسونم."
 
     if any(w in compact for w in ("خداحافظ", "خدانگهدار", "شببخیر", "بهامیددیدار")):
         return "به‌سلامت، خدانگهدارتون."
@@ -178,6 +197,36 @@ def special_reply(original_text):
     return None
 
 
+def educational_concern_reply(chat_id, original_text):
+    """برای نگرانی‌های تحصیلی پاسخ همدلانه می‌دهد؛ سؤال را فقط در بازه مجاز می‌پرسد."""
+    compact = normalize_text(original_text).replace(" ", "")
+    concern_terms = (
+        "اذیت میکنه", "اذیتمیکنه", "درسشنمیخونه", "درسخواننیست",
+        "درسهاشنمیخونه", "مطالعهنمیکنه", "درس نمیخونه",
+        "عقبافتاده", "ازدرسعقبه", "درسهاشرو نمیخونه",
+    )
+    if not any(term.replace(" ", "") in compact for term in concern_terms):
+        return None
+
+    _, _, next_question_at = get_question_state(chat_id)
+    can_ask = int(time.time()) >= next_question_at
+
+    if any(term in compact for term in ("اذیت",)):
+        answer = "می‌فهمم، وقتی آدم نگران آینده و درس فرزندشه، این شرایط واقعاً خسته‌کننده می‌شه."
+        question = "بیشتر مشکلش شروع مطالعه‌ست یا اینکه برنامه رو شروع می‌کنه ولی ادامه نمی‌ده؟"
+    elif any(term in compact for term in ("عقبافتاده", "ازدرسعقبه")):
+        answer = "نگران نباشید؛ بهتره به‌جای سرزنش، اول حجم عقب‌ماندگی رو روشن کنیم و قدم‌به‌قدم جبرانش کنیم."
+        question = "بیشتر در کدوم درس عقب افتاده؟"
+    else:
+        answer = "می‌فهمم نگرانش هستید. بهتره علت بی‌میلی به مطالعه رو بدون فشار و سرزنش پیدا کنیم."
+        question = "بیشتر در شروع درس خوندن مشکل داره یا موقع مطالعه زود خسته می‌شه؟"
+
+    if can_ask:
+        answer += " " + question
+        mark_question_asked(chat_id)
+    return answer
+
+
 def db_connect():
     conn = sqlite3.connect(DATABASE_PATH, timeout=30)
     conn.execute("PRAGMA journal_mode=WAL")
@@ -200,12 +249,8 @@ def init_db():
             chat_id TEXT PRIMARY KEY, last_question_at INTEGER NOT NULL DEFAULT 0,
             question_index INTEGER NOT NULL DEFAULT 0, next_question_at INTEGER NOT NULL DEFAULT 0
         )""")
-        # پاک‌سازی پیام‌های خصوصیِ شناخته‌شده از تاریخچه قدیمی دیتابیس
         old_rows = conn.execute("SELECT id, content FROM messages").fetchall()
-        private_ids = [
-            row_id for row_id, content in old_rows
-            if contains_private_history(content)
-        ]
+        private_ids = [row_id for row_id, content in old_rows if contains_private_history(content)]
         if private_ids:
             conn.executemany("DELETE FROM messages WHERE id=?", [(item,) for item in private_ids])
         conn.commit()
@@ -220,49 +265,52 @@ def get_chat_lock(chat_id):
 
 
 def save_message(chat_id, role, content):
-    # پیام‌های دارای محتوای خصوصی در تاریخچه‌ای که به Groq می‌رود ذخیره نمی‌شوند.
     if contains_private_history(content):
         return
     with db_lock:
         conn = db_connect()
-        conn.execute(
-            "INSERT INTO messages (chat_id, role, content, created_at) VALUES (?, ?, ?, ?)",
-            (str(chat_id), role, content, int(time.time())),
-        )
-        conn.execute(
-            """DELETE FROM messages WHERE chat_id=? AND id NOT IN
-            (SELECT id FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT ?)""",
-            (str(chat_id), str(chat_id), MAX_HISTORY),
-        )
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute(
+                "INSERT INTO messages (chat_id, role, content, created_at) VALUES (?, ?, ?, ?)",
+                (str(chat_id), role, content, int(time.time())),
+            )
+            conn.execute(
+                """DELETE FROM messages WHERE chat_id=? AND id NOT IN
+                (SELECT id FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT ?)""",
+                (str(chat_id), str(chat_id), MAX_HISTORY),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
 
 def get_history(chat_id):
     with db_lock:
         conn = db_connect()
-        rows = conn.execute(
-            "SELECT role, content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT ?",
-            (str(chat_id), MAX_HISTORY),
-        ).fetchall()
-        conn.close()
+        try:
+            rows = conn.execute(
+                "SELECT role, content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT ?",
+                (str(chat_id), MAX_HISTORY),
+            ).fetchall()
+        finally:
+            conn.close()
     rows.reverse()
-    # محافظت مضاعف: پیام خصوصی قدیمی هم به Groq ارسال نمی‌شود.
     return [
         {"role": role, "content": content}
-        for role, content in rows
-        if not contains_private_history(content)
+        for role, content in rows if not contains_private_history(content)
     ]
 
 
 def get_question_state(chat_id):
     with db_lock:
         conn = db_connect()
-        row = conn.execute(
-            "SELECT last_question_at, question_index, next_question_at FROM chat_state WHERE chat_id=?",
-            (str(chat_id),),
-        ).fetchone()
-        conn.close()
+        try:
+            row = conn.execute(
+                "SELECT last_question_at, question_index, next_question_at FROM chat_state WHERE chat_id=?",
+                (str(chat_id),),
+            ).fetchone()
+        finally:
+            conn.close()
     return (int(row[0]), int(row[1]), int(row[2])) if row else (0, 0, 0)
 
 
@@ -271,41 +319,44 @@ def mark_question_asked(chat_id):
     next_at = now + random.randint(MIN_QUESTION_INTERVAL, MAX_QUESTION_INTERVAL)
     with db_lock:
         conn = db_connect()
-        conn.execute(
-            """INSERT INTO chat_state (chat_id,last_question_at,next_question_at) VALUES (?,?,?)
-            ON CONFLICT(chat_id) DO UPDATE SET last_question_at=excluded.last_question_at,
-            next_question_at=excluded.next_question_at""",
-            (str(chat_id), now, next_at),
-        )
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute(
+                """INSERT INTO chat_state (chat_id,last_question_at,next_question_at) VALUES (?,?,?)
+                ON CONFLICT(chat_id) DO UPDATE SET last_question_at=excluded.last_question_at,
+                next_question_at=excluded.next_question_at""",
+                (str(chat_id), now, next_at),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
 
 def next_bank_question(chat_id):
     now = int(time.time())
     with db_lock:
         conn = db_connect()
-        row = conn.execute(
-            "SELECT question_index,next_question_at FROM chat_state WHERE chat_id=?",
-            (str(chat_id),),
-        ).fetchone()
-        index, next_at = (int(row[0]), int(row[1])) if row else (0, 0)
-        if now < next_at:
+        try:
+            row = conn.execute(
+                "SELECT question_index,next_question_at FROM chat_state WHERE chat_id=?",
+                (str(chat_id),),
+            ).fetchone()
+            index, next_at = (int(row[0]), int(row[1])) if row else (0, 0)
+            if now < next_at:
+                return "WAIT"
+            index %= len(QUESTION_BANK)
+            question = QUESTION_BANK[index]
+            new_next = now + random.randint(MIN_QUESTION_INTERVAL, MAX_QUESTION_INTERVAL)
+            conn.execute(
+                """INSERT INTO chat_state (chat_id,last_question_at,question_index,next_question_at)
+                VALUES (?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET
+                last_question_at=excluded.last_question_at,question_index=excluded.question_index,
+                next_question_at=excluded.next_question_at""",
+                (str(chat_id), now, (index + 1) % len(QUESTION_BANK), new_next),
+            )
+            conn.commit()
+            return question
+        finally:
             conn.close()
-            return "WAIT"
-        index %= len(QUESTION_BANK)
-        question = QUESTION_BANK[index]
-        new_next = now + random.randint(MIN_QUESTION_INTERVAL, MAX_QUESTION_INTERVAL)
-        conn.execute(
-            """INSERT INTO chat_state (chat_id,last_question_at,question_index,next_question_at)
-            VALUES (?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET
-            last_question_at=excluded.last_question_at,question_index=excluded.question_index,
-            next_question_at=excluded.next_question_at""",
-            (str(chat_id), now, (index + 1) % len(QUESTION_BANK), new_next),
-        )
-        conn.commit()
-        conn.close()
-        return question
 
 
 def claim_update(update_id):
@@ -363,11 +414,20 @@ def send_typing(chat_id):
     telegram_request("sendChatAction", {"chat_id": chat_id, "action": "typing"})
 
 
+def natural_response_delay(message):
+    length = len(message or "")
+    if length < 100:
+        delay = random.uniform(3, 6)
+    elif length < 240:
+        delay = random.uniform(5, 10)
+    else:
+        delay = random.uniform(8, 15)
+    time.sleep(delay)
+
+
 def ask_groq(chat_id, user_text):
     if not GROQ_API_KEY:
         return "الان پاسخ دقیقش رو نمی‌دونم؛ بعداً بهتون می‌گم."
-
-    # پیام خصوصی/پزشکی را حتی در صورت عبور از پاسخ‌های ثابت، به Groq نمی‌فرستیم.
     if contains_private_history(user_text):
         return "این موضوع شخصی و پزشکیه؛ برای پاسخ دقیق باید نظر پزشک معالج و خود فرد در نظر گرفته بشه."
 
@@ -408,7 +468,6 @@ def ask_groq(chat_id, user_text):
         if "؟" in answer or "?" in answer:
             mark_question_asked(chat_id)
         return answer
-
     except requests.Timeout:
         logging.warning("Groq timeout after %s seconds.", GROQ_TIMEOUT)
         return "پاسخ‌گویی کمی طول کشید؛ لطفاً یک بار دیگه پیام بدید."
@@ -448,7 +507,7 @@ def process_message(message):
             answer = "جانم، گوش می‌کنم." if question == "WAIT" else question
             save_message(chat_id, "user", user_text)
             save_message(chat_id, "assistant", answer)
-            time.sleep(random.uniform(1, 2))
+            natural_response_delay(answer)
             send_message(chat_id, answer, message_id)
             return
 
@@ -456,12 +515,21 @@ def process_message(message):
         if fixed:
             save_message(chat_id, "user", user_text)
             save_message(chat_id, "assistant", fixed)
-            time.sleep(random.uniform(1, 2))
+            natural_response_delay(fixed)
             send_message(chat_id, fixed, message_id)
+            return
+
+        educational = educational_concern_reply(chat_id, user_text)
+        if educational:
+            save_message(chat_id, "user", user_text)
+            save_message(chat_id, "assistant", educational)
+            natural_response_delay(educational)
+            send_message(chat_id, educational, message_id)
             return
 
         send_typing(chat_id)
         answer = ask_groq(chat_id, user_text)
+        natural_response_delay(answer)
         send_message(chat_id, answer, message_id)
 
 
@@ -479,6 +547,8 @@ def process_update(data):
     def worker():
         try:
             process_message(message)
+        except Exception:
+            logging.exception("خطا در worker پیام تلگرام")
         finally:
             if update_id is not None:
                 finish_update(update_id)
@@ -502,6 +572,7 @@ def health():
         "groq_timeout_seconds": GROQ_TIMEOUT,
         "question_bank_size": len(QUESTION_BANK),
         "question_interval_seconds": "180-240",
+        "response_delay_seconds": "3-15",
         "memory": "conversation_history_filtered",
     })
 
