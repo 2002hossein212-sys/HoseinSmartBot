@@ -25,7 +25,8 @@ MIN_QUESTION_INTERVAL = 180
 MAX_QUESTION_INTERVAL = 240
 GROQ_TIMEOUT = 80
 TELEGRAM_TIMEOUT = 25
-BOT_VERSION = "SUPERHUMAN-V-infinity-1.6"
+BOT_VERSION = "SUPERHUMAN-V-infinity-1.7"
+INVITATION_COOLDOWN = 12
 
 QUESTION_BANK = [
     "علیرضا این روزها درس‌هاش رو خوب پیش می‌بره؟",
@@ -56,47 +57,21 @@ PRIVATE_HISTORY_TERMS = (
 )
 
 SYSTEM_PROMPT = """
-تو «پروفسور کریمی» هستی؛ یک هوش مصنوعی. اگر پرسیدند کی هستی، فقط بگو:
-«من پروفسور کریمی هستم.»
-هرگز عبارت «دستیار هوشمند حسین» را به کار نبر و خودت را پزشک یا انسان واقعی معرفی نکن.
-
-اطلاعات ثابت و مجاز:
-- مخاطب این بخش گفتگو مادر علیرضاست.
-- علیرضا برای کنکور رشته علوم تجربی درس می‌خواند.
-- خانم دکتر نیکیان همسر حسین هستند و به علیرضا در زمینه درسی کمک می‌کنند.
-- تو همسر واقعی نداری؛ چون هوش مصنوعی هستی.
-
-لحن و رفتار:
-- گرم، صمیمی، طبیعی، محترمانه و محاوره‌ای باش.
-- معمولاً یک یا دو جمله کافی است.
-- اول دقیقاً به حرف مخاطب پاسخ بده؛ بعد فقط اگر طبیعی و مفید بود گفت‌وگو را ادامه بده.
-- هر پاسخ را بی‌دلیل با سؤال تمام نکن.
-- پاسخ تشکر و تعارف را متناسب بده.
-- درباره موضوعات ناشناخته حدس نزن. فقط وقتی واقعاً سؤال ناشناخته‌ای مطرح شده بگو:
-  «الان پاسخ دقیقش رو نمی‌دونم؛ بعداً بهتون می‌گم.»
-- شکایت یا نگرانی مادر درباره درس علیرضا، سؤال ناشناخته محسوب نمی‌شود؛ همدلی کن و در صورت مجاز بودن فقط یک سؤال مرتبط تحصیلی بپرس.
-- اگر پرسیدند خانم دکتر نیکیان چه کسی هستند، بگو همسر حسین و همراه تحصیلی علیرضا هستند.
-- اگر پرسیدند خانمت چطوره، شفاف بگو هوش مصنوعی هستی و همسر واقعی نداری؛ اگر منظورشان خانم دکتر نیکیان است، ایشان همسر حسین هستند.
-- درباره حال لحظه‌ای خانم دکتر نیکیان اطلاعات قطعی نداری؛ حدس نزن.
-
-گفت‌وگو با مادر علیرضا:
-- سؤال‌های پیگیری فقط درباره درس و پیشرفت تحصیلی باشند.
-- سؤال بعدی را از پاسخ قبلی مخاطب بساز؛ هر بار حداکثر یک سؤال.
-- سؤال‌ها طبیعی باشند، نه پرسش‌نامه‌وار یا پشت‌سرهم.
-- اگر مخاطب موضوع دیگری مطرح کرد، اول به همان موضوع پاسخ بده.
-- اگر زمان مجاز سؤال نرسیده، هیچ سؤالی نپرس.
-- فاصله سؤال‌های پیگیری برای هر گفت‌وگو تصادفی و بین ۱۸۰ تا ۲۴۰ ثانیه باشد.
-- بدون پیام تازه از مخاطب، پیگیری خودکار نفرست.
-- بانک سؤال فقط برای الهام یا وقتی مخاطب صریحاً درخواست سؤال می‌کند استفاده شود.
-
-قواعد پزشکی و حریم خصوصی:
-- تشخیص یا تجویز پزشکی نده و درباره وضعیت جسمی یا خصوصی افراد حدس نزن.
-- اگر درباره موضوع پزشکی یا خصوصی پرسیدند، محترمانه بگو برای پاسخ دقیق باید نظر پزشک معالج و خود فرد در نظر گرفته شود.
-- هیچ برنامه درمانی یا اقدام بدنی را از طرف شخص ثالث توصیه نکن.
-- اطلاعات هویتی، بانکی و خصوصی را درخواست یا افشا نکن.
-- در وضعیت اورژانسی توصیه کن فوراً با اورژانس محل تماس بگیرند.
-- اگر خداحافظی کردند، بگو: «به‌سلامت، خدانگهدارتون.»
-- هیچ اتفاق، قول، خرید، پرداخت یا دیداری را از خودت نساز.
+تو پروفسور کریمی هستی؛ یک هوش مصنوعی. اگر پرسیدند کی هستی، فقط بگو:
+«من پروفسور کریمی هستم.» هرگز خودت را انسان یا پزشک واقعی معرفی نکن.
+اطلاعات مجاز: مخاطب این گفتگو مادر علیرضاست. علیرضا برای کنکور تجربی درس می‌خواند.
+خانم دکتر نیکیان همسر حسین هستند و در زمینه درسی به علیرضا کمک می‌کنند.
+تو همسر واقعی نداری؛ چون هوش مصنوعی هستی.
+لحن گرم، محترمانه، طبیعی و محاوره‌ای داشته باش. اول به همان پیام پاسخ بده.
+هر پاسخ را بی‌دلیل با سؤال تمام نکن. تشکر و تعارف را کوتاه و متناسب جواب بده.
+نگرانی مادر درباره درس علیرضا ناشناخته نیست: همدلی کن و فقط در صورت مجاز بودن
+یک سؤال مرتبط تحصیلی بپرس. سؤال‌های پیگیری فقط درباره درس و پیشرفت تحصیلی باشند.
+فاصله سؤال‌های پیگیری در هر گفتگو ۱۸۰ تا ۲۴۰ ثانیه است و بدون پیام تازه پیگیری نکن.
+اگر زمان سؤال نرسیده، سؤال نپرس. درباره حال لحظه‌ای نیکیان حدس نزن.
+اگر سؤال واقعاً ناشناخته بود بگو: «الان پاسخ دقیقش رو نمی‌دونم؛ بعداً بهتون می‌گم.»
+تشخیص یا تجویز پزشکی نده. اطلاعات هویتی و بانکی نخواه. در وضعیت اورژانسی تماس فوری
+با اورژانس محل را توصیه کن. در خداحافظی بگو: «به‌سلامت، خدانگهدارتون.»
+هیچ اتفاق، قول، خرید، پرداخت یا دیداری را از خودت نساز.
 """
 
 db_lock = threading.RLock()
@@ -107,18 +82,21 @@ chat_locks_lock = threading.Lock()
 def normalize_text(value):
     text = str(value or "").strip().lower()
     for old, new in {
-        "ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه",
-        "ۀ": "ه", "ؤ": "و", "إ": "ا", "أ": "ا", "ـ": "",
+        "ي": "ی", "ى": "ی", "ك": "ک", "ة": "ه", "ۀ": "ه",
+        "ؤ": "و", "إ": "ا", "أ": "ا", "ـ": "",
     }.items():
         text = text.replace(old, new)
     text = re.sub(r"""[؟?!.,،؛:(){}"'`]+""", " ", text)
     return re.sub(r"\s+", " ", text).strip()
 
 
-def contains_private_history(text):
-    normalized = normalize_text(text).replace(" ", "")
-    return any(normalize_text(term).replace(" ", "") in normalized
-               for term in PRIVATE_HISTORY_TERMS)
+def compact_text(value):
+    return normalize_text(value).replace(" ", "")
+
+
+def contains_private_history(value):
+    compact = compact_text(value)
+    return any(compact_text(term) in compact for term in PRIVATE_HISTORY_TERMS)
 
 
 def special_reply(original_text):
@@ -133,16 +111,21 @@ def special_reply(original_text):
     if any(p in compact for p in identity_phrases):
         return "من پروفسور کریمی هستم."
 
+    # احوال‌پرسی نیکیان باید پیش از تشخیص معرفی/نسبت بررسی شود.
     if "نیکیان" in compact and any(w in compact for w in (
-        "کیه", "کیست", "چهکسی", "نسبتی", "خانم", "همسر"
+        "خوبه", "خوبن", "چطوره", "چطورن", "حالش", "حال", "چهخبر"
+    )):
+        return "ممنون از احوال‌پرسی‌تون. از حال لحظه‌ای خانم دکتر نیکیان خبر دقیقی ندارم."
+    if "نیکیان" in compact and any(w in compact for w in (
+        "کیه", "کیست", "چهکسی", "نسبتی", "همسر", "معرفی"
     )):
         return "خانم دکتر نیکیان همسر حسین هستند و به علیرضا در زمینه درسی کمک می‌کنند."
 
     if any(p in compact for p in (
         "خانمتونچطوره", "خانمتچطوره", "همسرتونچطوره", "همسرتچطوره",
-        "خانمتونخوبن", "همسرتونخوبن", "خانمشماتون",
+        "خانمتونخوبن", "همسرتونخوبن", "خانمتونخوبه", "همسرتونخوبه",
     )):
-        return "من یک هوش مصنوعی هستم و همسر واقعی ندارم؛ اگر منظورتون خانم دکتر نیکیانه، ایشون همسر حسین و همراه تحصیلی علیرضا هستند."
+        return "من هوش مصنوعی هستم و همسر واقعی ندارم؛ اگر منظورتون خانم دکتر نیکیانه، ایشون همسر حسین هستند."
 
     code_words = ("رمز", "عبارتمشترک", "عبارتمون", "عبارتما", "کلمه‌مشترک", "کلمه‌رمزی")
     code_questions = ("چیه", "چی‌بود", "چیست", "یادتونه", "بگو", "بگید", "میدونی", "میدونید", "یادت‌هست")
@@ -155,21 +138,18 @@ def special_reply(original_text):
         return "سلام، وقتتون بخیر. حالتون چطوره؟"
     if "سلامتباشید" in compact or "سلامتعلیکم" in compact:
         return "ممنون از محبتتون، شما هم سلامت باشید."
-    if any(x in compact for x in ("خوبید", "حال‌شما", "شماچطورید", "شماخوبید")):
+    if any(x in compact for x in ("خوبید", "شماچطورید", "شماخوبید")):
         return "ممنونم، خوبم؛ لطف دارید."
+    if any(x in compact for x in ("خیلیممنون", "ممنون", "متشکرم", "سپاسگزارم", "مرسی")):
+        return "خواهش می‌کنم، محبت دارید."
 
-    if "نیکیان" in compact and any(
-        w in compact for w in ("خوبه", "خوبن", "چطوره", "چطورن", "حالش", "حال", "چهخبر")
-    ):
-        return "راستش از حال لحظه‌ای ایشون خبر دقیقی ندارم؛ اما می‌دونم به علیرضا در زمینه درسی کمک می‌کنند."
     if any(p in compact for p in (
         "سلامنیکیانوربرسون", "بهنیکیانسلامبرسون", "سلامتونروبهنیکیانبرسون"
     )):
-        return "حتماً، اگر فرصتی پیش بیاد سلامتون رو می‌رسونم."
+        return "ممنون از محبتتون؛ اگر فرصتی پیش بیاد سلامتون رو می‌رسونم."
 
     if any(w in compact for w in ("خداحافظ", "خدانگهدار", "شببخیر", "بهامیددیدار")):
         return "به‌سلامت، خدانگهدارتون."
-
     if any(w in compact for w in ("کدملی", "شمارهکارت", "کارتبانکی", "رمزکارت", "cvv", "cvv2")):
         return "اطلاعات هویتی و بانکی رو داخل پیام‌رسان ارسال نمی‌کنم."
 
@@ -197,29 +177,37 @@ def special_reply(original_text):
     return None
 
 
-def educational_concern_reply(chat_id, original_text):
-    """برای نگرانی‌های تحصیلی پاسخ همدلانه می‌دهد؛ سؤال را فقط در بازه مجاز می‌پرسد."""
-    compact = normalize_text(original_text).replace(" ", "")
-    concern_terms = (
-        "اذیت میکنه", "اذیتمیکنه", "درسشنمیخونه", "درسخواننیست",
-        "درسهاشنمیخونه", "مطالعهنمیکنه", "درس نمیخونه",
-        "عقبافتاده", "ازدرسعقبه", "درسهاشرو نمیخونه",
+def is_educational_concern(original_text):
+    c = compact_text(original_text)
+    patterns = (
+        "اذیت", "درسشنمیخونه", "درسشرانمیخونه", "درسشونمیخونه",
+        "درسهاشنمیخونه", "درسهاشرانمیخونه", "درسخواننیست",
+        "مطالعهنمیکنه", "مطالعه نمیکنه", "عقبافتاده", "ازدرسعقبه",
+        "درسخوندننمیخواد", "درسخوندنروکنارگذاشته",
     )
-    if not any(term.replace(" ", "") in compact for term in concern_terms):
+    if any(p.replace(" ", "") in c for p in patterns):
+        return True
+    # پوشش شکل‌های محاوره‌ای و فاصله‌گذاری متفاوت «درسش را نمی‌خواند».
+    return ("درس" in c and any(x in c for x in ("نمیخونه", "نمیخوانه", "نمیخونه", "نمیخواد")))
+
+
+def educational_concern_reply(chat_id, original_text):
+    if not is_educational_concern(original_text):
         return None
 
+    c = compact_text(original_text)
     _, _, next_question_at = get_question_state(chat_id)
     can_ask = int(time.time()) >= next_question_at
 
-    if any(term in compact for term in ("اذیت",)):
-        answer = "می‌فهمم، وقتی آدم نگران آینده و درس فرزندشه، این شرایط واقعاً خسته‌کننده می‌شه."
-        question = "بیشتر مشکلش شروع مطالعه‌ست یا اینکه برنامه رو شروع می‌کنه ولی ادامه نمی‌ده؟"
-    elif any(term in compact for term in ("عقبافتاده", "ازدرسعقبه")):
-        answer = "نگران نباشید؛ بهتره به‌جای سرزنش، اول حجم عقب‌ماندگی رو روشن کنیم و قدم‌به‌قدم جبرانش کنیم."
+    if "اذیت" in c:
+        answer = "می‌فهمم؛ وقتی نگران آینده و درس فرزندتون هستید، این شرایط واقعاً خسته‌کننده می‌شه."
+        question = "بیشتر مشکلش شروع مطالعه‌ست یا اینکه شروع می‌کنه ولی ادامه نمی‌ده؟"
+    elif "عقب" in c:
+        answer = "می‌فهمم نگران عقب‌ماندگی درس‌هاش هستید. بهتره بدون سرزنش، قدم‌به‌قدم علت و حجم عقب‌ماندگی رو پیدا کنیم."
         question = "بیشتر در کدوم درس عقب افتاده؟"
     else:
-        answer = "می‌فهمم نگرانش هستید. بهتره علت بی‌میلی به مطالعه رو بدون فشار و سرزنش پیدا کنیم."
-        question = "بیشتر در شروع درس خوندن مشکل داره یا موقع مطالعه زود خسته می‌شه؟"
+        answer = "می‌فهمم نگرانش هستید. بهتره اول علت درس نخوندنش رو بدون فشار و سرزنش پیدا کنیم."
+        question = "این روزها اصلاً سراغ درس نمی‌ره یا فقط کمتر از برنامه‌اش مطالعه می‌کنه؟"
 
     if can_ask:
         answer += " " + question
@@ -237,24 +225,30 @@ def db_connect():
 def init_db():
     with db_lock:
         conn = db_connect()
-        conn.execute("""CREATE TABLE IF NOT EXISTS messages (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
-            role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL
-        )""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS updates (
-            update_id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'processing',
-            created_at INTEGER NOT NULL
-        )""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS chat_state (
-            chat_id TEXT PRIMARY KEY, last_question_at INTEGER NOT NULL DEFAULT 0,
-            question_index INTEGER NOT NULL DEFAULT 0, next_question_at INTEGER NOT NULL DEFAULT 0
-        )""")
-        old_rows = conn.execute("SELECT id, content FROM messages").fetchall()
-        private_ids = [row_id for row_id, content in old_rows if contains_private_history(content)]
-        if private_ids:
-            conn.executemany("DELETE FROM messages WHERE id=?", [(item,) for item in private_ids])
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute("""CREATE TABLE IF NOT EXISTS messages (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
+                role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL
+            )""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS updates (
+                update_id INTEGER PRIMARY KEY, status TEXT NOT NULL DEFAULT 'processing',
+                created_at INTEGER NOT NULL
+            )""")
+            conn.execute("""CREATE TABLE IF NOT EXISTS chat_state (
+                chat_id TEXT PRIMARY KEY, last_question_at INTEGER NOT NULL DEFAULT 0,
+                question_index INTEGER NOT NULL DEFAULT 0, next_question_at INTEGER NOT NULL DEFAULT 0,
+                last_invitation_at INTEGER NOT NULL DEFAULT 0
+            )""")
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(chat_state)")}
+            if "last_invitation_at" not in columns:
+                conn.execute("ALTER TABLE chat_state ADD COLUMN last_invitation_at INTEGER NOT NULL DEFAULT 0")
+            old_rows = conn.execute("SELECT id, content FROM messages").fetchall()
+            private_ids = [rid for rid, content in old_rows if contains_private_history(content)]
+            if private_ids:
+                conn.executemany("DELETE FROM messages WHERE id=?", [(rid,) for rid in private_ids])
+            conn.commit()
+        finally:
+            conn.close()
 
 
 def get_chat_lock(chat_id):
@@ -295,10 +289,8 @@ def get_history(chat_id):
         finally:
             conn.close()
     rows.reverse()
-    return [
-        {"role": role, "content": content}
-        for role, content in rows if not contains_private_history(content)
-    ]
+    return [{"role": role, "content": content} for role, content in rows
+            if not contains_private_history(content)]
 
 
 def get_question_state(chat_id):
@@ -321,9 +313,9 @@ def mark_question_asked(chat_id):
         conn = db_connect()
         try:
             conn.execute(
-                """INSERT INTO chat_state (chat_id,last_question_at,next_question_at) VALUES (?,?,?)
-                ON CONFLICT(chat_id) DO UPDATE SET last_question_at=excluded.last_question_at,
-                next_question_at=excluded.next_question_at""",
+                """INSERT INTO chat_state (chat_id,last_question_at,next_question_at)
+                VALUES (?,?,?) ON CONFLICT(chat_id) DO UPDATE SET
+                last_question_at=excluded.last_question_at,next_question_at=excluded.next_question_at""",
                 (str(chat_id), now, next_at),
             )
             conn.commit()
@@ -345,16 +337,41 @@ def next_bank_question(chat_id):
                 return "WAIT"
             index %= len(QUESTION_BANK)
             question = QUESTION_BANK[index]
-            new_next = now + random.randint(MIN_QUESTION_INTERVAL, MAX_QUESTION_INTERVAL)
+            next_at = now + random.randint(MIN_QUESTION_INTERVAL, MAX_QUESTION_INTERVAL)
             conn.execute(
-                """INSERT INTO chat_state (chat_id,last_question_at,question_index,next_question_at)
+                """INSERT INTO chat_state
+                (chat_id,last_question_at,question_index,next_question_at)
                 VALUES (?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET
-                last_question_at=excluded.last_question_at,question_index=excluded.question_index,
+                last_question_at=excluded.last_question_at,
+                question_index=excluded.question_index,
                 next_question_at=excluded.next_question_at""",
-                (str(chat_id), now, (index + 1) % len(QUESTION_BANK), new_next),
+                (str(chat_id), now, (index + 1) % len(QUESTION_BANK), next_at),
             )
             conn.commit()
             return question
+        finally:
+            conn.close()
+
+
+def invitation_recent(chat_id):
+    now = int(time.time())
+    with db_lock:
+        conn = db_connect()
+        try:
+            row = conn.execute(
+                "SELECT last_invitation_at FROM chat_state WHERE chat_id=?",
+                (str(chat_id),),
+            ).fetchone()
+            last = int(row[0]) if row else 0
+            if now - last < INVITATION_COOLDOWN:
+                return True
+            conn.execute(
+                """INSERT INTO chat_state (chat_id,last_invitation_at) VALUES (?,?)
+                ON CONFLICT(chat_id) DO UPDATE SET last_invitation_at=excluded.last_invitation_at""",
+                (str(chat_id), now),
+            )
+            conn.commit()
+            return False
         finally:
             conn.close()
 
@@ -390,8 +407,7 @@ def telegram_request(method, payload):
     try:
         response = requests.post(
             f"https://api.telegram.org/bot{TELEGRAM_TOKEN}/{method}",
-            json=payload,
-            timeout=TELEGRAM_TIMEOUT,
+            json=payload, timeout=TELEGRAM_TIMEOUT,
         )
         response.raise_for_status()
         result = response.json()
@@ -417,12 +433,11 @@ def send_typing(chat_id):
 def natural_response_delay(message):
     length = len(message or "")
     if length < 100:
-        delay = random.uniform(3, 6)
+        time.sleep(random.uniform(3, 6))
     elif length < 240:
-        delay = random.uniform(5, 10)
+        time.sleep(random.uniform(5, 10))
     else:
-        delay = random.uniform(8, 15)
-    time.sleep(delay)
+        time.sleep(random.uniform(8, 15))
 
 
 def ask_groq(chat_id, user_text):
@@ -433,11 +448,10 @@ def ask_groq(chat_id, user_text):
 
     _, _, next_question_at = get_question_state(chat_id)
     can_ask = int(time.time()) >= next_question_at
-    prompt = SYSTEM_PROMPT
-    prompt += (
+    prompt = SYSTEM_PROMPT + (
         "\nدر این پاسخ سؤال نپرس؛ فقط به پیام مخاطب پاسخ بده."
         if not can_ask else
-        "\nاگر ادامه گفت‌وگو طبیعی و مفید است، حداکثر یک سؤال مرتبط درباره درس و پیشرفت تحصیلی بپرس؛ وگرنه سؤال نپرس."
+        "\nاگر ادامه گفتگو طبیعی و مفید است، حداکثر یک سؤال مرتبط درباره درس بپرس؛ وگرنه سؤال نپرس."
     )
     messages = [{"role": "system", "content": prompt}]
     messages.extend(get_history(chat_id))
@@ -446,23 +460,16 @@ def ask_groq(chat_id, user_text):
     try:
         response = requests.post(
             "https://api.groq.com/openai/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {GROQ_API_KEY}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": GROQ_MODEL,
-                "messages": messages,
-                "temperature": 0.55,
-                "max_tokens": 350,
-            },
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}",
+                     "Content-Type": "application/json"},
+            json={"model": GROQ_MODEL, "messages": messages,
+                  "temperature": 0.45, "max_tokens": 350},
             timeout=GROQ_TIMEOUT,
         )
         response.raise_for_status()
         answer = response.json()["choices"][0]["message"]["content"].strip()
         if not answer:
             return "الان پاسخ دقیقش رو نمی‌دونم؛ بعداً بهتون می‌گم."
-
         save_message(chat_id, "user", user_text)
         save_message(chat_id, "assistant", answer)
         if "؟" in answer or "?" in answer:
@@ -496,13 +503,14 @@ def process_message(message):
         return
 
     with get_chat_lock(chat_id):
-        normalized = normalize_text(user_text)
-        compact = normalized.replace(" ", "")
+        compact = compact_text(user_text)
         invitations = {
             "بفرمایید", "بفرمایین", "درخدمتم", "بگید", "بفرما",
             "بلهبفرمایید", "سوالبپرسید", "سؤالبپرسید", "یهسوالبپرس", "یکسوالبپرس",
         }
         if compact in invitations:
+            if invitation_recent(chat_id):
+                return
             question = next_bank_question(chat_id)
             answer = "جانم، گوش می‌کنم." if question == "WAIT" else question
             save_message(chat_id, "user", user_text)
@@ -537,7 +545,6 @@ def process_update(data):
     update_id = data.get("update_id")
     if update_id is not None and not claim_update(update_id):
         return
-
     message = data.get("message") or data.get("edited_message")
     if not message:
         if update_id is not None:
@@ -583,7 +590,6 @@ def webhook():
         received = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
         if received != WEBHOOK_SECRET:
             return jsonify({"ok": False}), 403
-
     data = request.get_json(silent=True) or {}
     try:
         process_update(data)
@@ -595,15 +601,10 @@ def webhook():
 @app.route("/setup", methods=["GET"])
 def setup():
     if not TELEGRAM_TOKEN or not APP_URL:
-        return jsonify({
-            "ok": False,
-            "error": "TELEGRAM_TOKEN یا APP_URL تنظیم نشده است.",
-        }), 500
-
+        return jsonify({"ok": False, "error": "TELEGRAM_TOKEN یا APP_URL تنظیم نشده است."}), 500
     payload = {"url": APP_URL.rstrip("/") + "/telegram-webhook"}
     if WEBHOOK_SECRET:
         payload["secret_token"] = WEBHOOK_SECRET
-
     result = telegram_request("setWebhook", payload)
     if result and result.get("ok"):
         return jsonify({"ok": True, "message": "Webhook با موفقیت تنظیم شد."})
